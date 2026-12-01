@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.1"
-ksp = "2.3.12"
+ksp = "2.3.14"
 ktlintGradle = "14.2.0"
 ktlint = "1.8.0"
 kotlinComposeCompiler = "2.4.21"
