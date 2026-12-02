@@ -9,7 +9,12 @@ plugins {
 
 android {
     namespace 'com.freqcast'
-    compileSdk 37
+    // Compose 1.13 (BOM 2026.12) AAR metadata requires 37.1. A bare `compileSdk 37` is 37.0.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId "com.freqcast"

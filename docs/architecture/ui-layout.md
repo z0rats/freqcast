@@ -23,10 +23,11 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 ## Station row playback
 
 - Tapping a `StationItem` row toggles that station (metered-connection warning on start — ADR-0052, ADR-0063). There is no play/pause icon on the row; that control lives on `NowPlayingBottomBar`. A tap while swipe-reveal is open only closes the reveal. Long-press drag is unchanged (ADR-0008).
+- The header toggles that list with a grid (`StationGridItem`, `GridCells.Adaptive(108.dp)`), remembered in `SettingsStore.stationListIsGrid` (default list). A grid cell tap toggles the same way. A long-press opens share/edit/delete (no Edit when `isCurated`). The switch is a shared-bounds morph. Drag-to-reorder and swipe-to-reveal stay on the list only — ADR-0065.
 
 ## Station icons
 
-- `RadioStation.customIcon` = emoji or image file path (leading `/` is `IconStorage.isImagePath()`'s discriminator; every render site falls back to the emoji if the file is missing). Default: `util/EmojiGenerator`. Override via `ui/components/StationIconPickerDialog.kt` (emoji, or photo picker → `IconStorage.saveImage()` ≤512px JPEG in `filesDir/station_icons/`). Shown in `StationCard`, `PlaybackScreen`'s `StationArt`, the notification large icon (`getCurrentLargeIcon()`), and — for a file icon only — Android Auto via `artworkUri` plus a 256px `artworkData` JPEG (ADR-0061); not in the mini-player cards (width goes to the name). `AddStationViewModel` deletes only the *replaced* file, only once `save()` commits — no cleanup on cancel (accepted orphan leak). Directory favicons backfill async (discovery.md); curated icons are bundled (ADR-0012).
+- `RadioStation.customIcon` = emoji or image file path (leading `/` is `IconStorage.isImagePath()`'s discriminator; every render site falls back to the emoji if the file is missing). Default: `util/EmojiGenerator`. Override via `ui/components/StationIconPickerDialog.kt` (emoji, or photo picker → `IconStorage.saveImage()` ≤512px JPEG in `filesDir/station_icons/`). Shown in `StationCard`, `StationGridItem`, `PlaybackScreen`'s `StationArt`, the notification large icon (`getCurrentLargeIcon()`), and — for a file icon only — Android Auto via `artworkUri` plus a 256px `artworkData` JPEG (ADR-0061); not in the mini-player cards (width goes to the name). `AddStationViewModel` deletes only the *replaced* file, only once `save()` commits — no cleanup on cancel (accepted orphan leak). Directory favicons backfill async (discovery.md); curated icons are bundled (ADR-0012).
 
 ## Theming & dimens
 

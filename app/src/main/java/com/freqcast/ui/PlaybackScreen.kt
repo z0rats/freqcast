@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -628,6 +629,11 @@ private fun TimeshiftControls(
     // While the user is actively dragging, show their in-progress position instead of the
     // ticker-driven value so the thumb doesn't jump; committed to a real seek on release.
     var draggingSeconds by remember { mutableStateOf<Float?>(null) }
+    val shownSeconds = draggingSeconds ?: livePositionSeconds
+    // trackRange is fixed for a SliderState, so a growing timeshift buffer gets a new state.
+    val trackRange = 0f..bufferedSeconds
+    val sliderState = remember(trackRange) { SliderState(value = shownSeconds, trackRange = trackRange) }
+    sliderState.value = shownSeconds
     val sliderDescription = stringResource(R.string.timeshift_slider)
 
     Column(
@@ -635,8 +641,11 @@ private fun TimeshiftControls(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Slider(
-            value = draggingSeconds ?: livePositionSeconds,
-            onValueChange = { draggingSeconds = it },
+            state = sliderState,
+            onValueChange = { updated ->
+                sliderState.value = updated
+                draggingSeconds = updated
+            },
             onValueChangeFinished = {
                 draggingSeconds?.let { target ->
                     val offsetMs = ((bufferedSeconds - target) * 1000).toLong().coerceAtLeast(0L)
@@ -644,7 +653,6 @@ private fun TimeshiftControls(
                 }
                 draggingSeconds = null
             },
-            valueRange = 0f..bufferedSeconds,
             colors =
                 SliderDefaults.colors(
                     thumbColor = glass_accent,

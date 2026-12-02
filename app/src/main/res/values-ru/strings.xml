@@ -72,6 +72,8 @@
     <string name="export_clip_not_enough_buffer">Пока недостаточно буфера</string>
     <string name="export_clip_failed_toast">Не удалось экспортировать клип</string>
     <string name="more_options">Ещё</string>
+    <string name="stations_view_list">Список</string>
+    <string name="stations_view_grid">Сетка</string>
     <string name="export_stations">Экспорт станций</string>
     <string name="share_station">Поделиться станцией</string>
     <string name="import_stations">Импорт станций</string>

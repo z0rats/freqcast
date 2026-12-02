@@ -14,10 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,12 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -71,12 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.freqcast.R
@@ -88,9 +81,6 @@ import com.freqcast.ui.components.ConnectionErrorToastEffect
 import com.freqcast.ui.components.NowPlayingBottomBar
 import com.freqcast.ui.components.PlaybackStatus
 import com.freqcast.ui.components.RadioBrowserResultCard
-import com.freqcast.ui.components.StationItem
-import com.freqcast.ui.components.dragContainer
-import com.freqcast.ui.components.rememberDragDropState
 import com.freqcast.ui.components.rememberPlaybackPresentation
 import com.freqcast.ui.components.rememberRawPlaybackState
 import com.freqcast.ui.playback.PlaybackCommands
@@ -633,7 +623,15 @@ private fun StationListPane(
     actions: StationListActions,
     modifier: Modifier = Modifier,
 ) {
+    val stationGrid by viewModel.stationGrid.collectAsState()
     var showMenu by remember { mutableStateOf(false) }
+    val toggleStation: (RadioStation) -> Unit = { station ->
+        if (playbackState.statusFor(station.id).isPlaying) {
+            actions.onStopPlayback()
+        } else {
+            actions.onStationItemPlayClick(station)
+        }
+    }
 
     Column(modifier = modifier) {
         Row(
@@ -641,7 +639,6 @@ private fun StationListPane(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AssistChip(
@@ -661,6 +658,11 @@ private fun StationListPane(
                         labelColor = text_primary,
                     ),
                 border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = card_border),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            StationViewToggle(
+                grid = stationGrid,
+                onGridChange = viewModel::setStationGrid,
             )
             Box {
                 IconButton(onClick = { showMenu = true }) {
@@ -724,80 +726,18 @@ private fun StationListPane(
                 onAddClick = { station -> viewModel.addStationFromCatalog(fallbackContext, station) },
             )
         } else {
-            val lazyListState = rememberLazyListState()
-            // Reordering only makes sense against the full, unfiltered list — dragging a
-            // station past ones hidden by an active search would be ambiguous about what
-            // "moving it" even means, so the gesture is simply not attached while
-            // searchQuery is non-blank (moveStation()/persistStationOrder() are never
-            // called; stations stays the full list either way, only what's *shown* here
-            // is filtered by MainViewModel.filteredStations).
-            val dragDropState =
-                rememberDragDropState(
-                    lazyListState = lazyListState,
-                    onDragStopped = { viewModel.persistStationOrder() },
-                    onMove = { from, to -> viewModel.moveStation(from, to) },
-                )
-            LazyColumn(
-                state = lazyListState,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(if (searchQuery.isBlank()) Modifier.dragContainer(dragDropState) else Modifier),
-                // Scaffold reserves space for bottomBar but not for the floating action
-                // button, which just overlays content - extra bottom padding here keeps
-                // the last station's play button clear of the FAB when the list is long.
-                contentPadding =
-                    PaddingValues(
-                        start = Spacing.md,
-                        end = Spacing.md,
-                        top = Spacing.sm,
-                        bottom = 88.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                itemsIndexed(
-                    items = stations,
-                    key = { _, station -> station.id },
-                ) { _, station ->
-                    val itemStatus = playbackState.statusFor(station.id)
-                    // Keyed off station.id, not `index` - see DragDropState's class doc for why an
-                    // index-based check can briefly point at the wrong station right after a swap
-                    // (this list arrives via a combine()'d Flow, one hop behind the drag state).
-                    val isDragging = station.id == dragDropState.draggingItemKey
-                    StationItem(
-                        station = station,
-                        isActive = itemStatus.isActive,
-                        isPlaying = itemStatus.isPlaying,
-                        isStarting = itemStatus.isStarting,
-                        isStartError = itemStatus.isStartError,
-                        isDragging = isDragging,
-                        trackTitle = itemStatus.trackTitle,
-                        playSwipeHint = station.id == swipeHintStationId,
-                        onSwipeHintConsumed = onSwipeHintConsumed,
-                        onPlayClick = {
-                            if (itemStatus.isPlaying) {
-                                actions.onStopPlayback()
-                            } else {
-                                actions.onStationItemPlayClick(
-                                    station,
-                                )
-                            }
-                        },
-                        onEditClick = { actions.onStationEdit(station) },
-                        onDeleteClick = { actions.onStationDelete(station) },
-                        onShareClick = { actions.onStationShareClick(station) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 600.dp)
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = if (isDragging) dragDropState.draggingItemOffset else 0f
-                                },
-                    )
-                }
-            }
+            StationBrowser(
+                stations = stations,
+                searchQuery = searchQuery,
+                playbackState = playbackState,
+                swipeHintStationId = swipeHintStationId,
+                onSwipeHintConsumed = onSwipeHintConsumed,
+                actions = actions,
+                stationGrid = stationGrid,
+                onToggle = toggleStation,
+                onMove = { from, to -> viewModel.moveStation(from, to) },
+                onDragStopped = { viewModel.persistStationOrder() },
+            )
         }
     }
 }

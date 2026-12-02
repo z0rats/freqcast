@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freqcast — сетка станций</title>
+<style>
+  :root {
+    --bg: #140e0b;
+    --ink: #fff6ec;
+    --ink-2: rgba(255, 246, 236, 0.72);
+    --hint: rgba(255, 223, 191, 0.7);
+    --accent: #ffaf5f;
+    --primary: #ffb870;
+    --on-primary: #4a2800;
+    --secondary: #ffb4a0;
+    --on-secondary: #5c1a0d;
+    --error: #ffb4ab;
+    --on-error: #690005;
+    --card: rgba(41, 30, 23, 0.9);
+    --card-active: rgba(70, 49, 36, 0.8);
+    --border: rgba(255, 237, 221, 0.15);
+    --screen: linear-gradient(180deg, #291e17 0%, #463124 55%, #6a4629 100%);
+    --font: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --morph: 520ms;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; }
+  .page { width: min(420px, 100%); }
+  h1 { margin: 0 0 8px; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .lead { margin: 0 0 22px; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
+  .phone {
+    width: 100%; height: 760px; padding: 10px; border-radius: 36px;
+    background: linear-gradient(160deg, #1c130e, #0f0a07);
+    border: 1px solid rgba(255, 237, 221, 0.12);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+  }
+  .screen {
+    position: relative; height: 100%; overflow: hidden; border-radius: 28px;
+    background: var(--screen); display: flex; flex-direction: column;
+  }
+  .top { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px 16px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+    border-radius: 16px; background: var(--card); border: 1px solid var(--border);
+    font-size: 13px; color: var(--ink);
+  }
+  .chip svg { width: 16px; height: 16px; color: var(--accent); }
+  .switch {
+    margin-left: auto; display: flex; padding: 3px; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--border);
+  }
+  .switch button {
+    width: 36px; height: 28px; border-radius: 12px; display: grid; place-items: center; color: var(--hint);
+  }
+  .switch button[aria-pressed="true"] { background: rgba(255, 175, 95, 0.22); color: var(--accent); }
+  .switch svg { width: 18px; height: 18px; }
+  .more { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: rgba(255, 246, 236, 0.9); }
+  .more svg { width: 22px; height: 22px; }
+  .menu {
+    position: absolute; z-index: 30; top: 52px; right: 12px; min-width: 180px;
+    padding: 6px 0; border-radius: 12px; background: #3a2c24; border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .menu[hidden] { display: none; }
+  .menu button { display: block; width: 100%; text-align: left; padding: 10px 16px; font-size: 14px; }
+  .menu button:hover { background: rgba(255, 237, 221, 0.06); }
+  .search {
+    margin: 4px 16px 8px; height: 48px; border-radius: 16px; background: var(--card);
+    display: flex; align-items: center; padding: 0 16px; color: var(--hint); font-size: 15px;
+  }
+  .list { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 96px; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .stations { display: flex; flex-direction: column; gap: 8px; }
+  .stations.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .station {
+    position: relative; display: flex; align-items: center; gap: 16px;
+    width: 100%; height: 80px; padding: 16px 20px;
+    border-radius: 24px; background: var(--card); border: 1px solid var(--border);
+    color: var(--ink); text-align: left;
+  }
+  .station.play { background: var(--card-active); border: 2px solid rgba(255, 184, 112, 0.6); padding: 15px 19px; }
+  .glyph {
+    position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 22px;
+  }
+  .copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .title {
+    min-width: 0; font-size: 16px; font-weight: 500; line-height: 20px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pill {
+    flex: none; font-size: 11px; font-weight: 500; line-height: 13px; color: var(--accent);
+    border: 1px solid rgba(255, 175, 95, 0.5); border-radius: 8px; padding: 2px 6px;
+  }
+  .sub { font-size: 12px; line-height: 14px; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq { display: flex; align-items: flex-end; gap: 2px; height: 12px; flex: none; }
+  .eq i {
+    display: block; width: 3px; height: 12px; border-radius: 3px; background: var(--accent);
+    transform-origin: bottom; animation: eq 0.48s ease-in-out infinite alternate;
+  }
+  .eq i:nth-child(2) { animation-duration: 0.62s; }
+  .eq i:nth-child(3) { animation-duration: 0.38s; }
+  @keyframes eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+  .badge {
+    display: none; width: 22px; height: 22px; border-radius: 50%;
+    place-items: center; background: rgba(255, 175, 95, 0.22); color: var(--accent);
+  }
+  .badge svg { width: 14px; height: 14px; }
+  .stations.grid .station {
+    flex-direction: column; justify-content: flex-start; align-items: center;
+    height: auto; min-height: 112px; gap: 6px; padding: 10px 6px 12px;
+    border-radius: 16px; text-align: center;
+  }
+  .stations.grid .station.play { padding: 9px 5px 11px; }
+  .stations.grid .glyph { width: 52px; height: 52px; font-size: 28px; background: rgba(255, 237, 221, 0.06); }
+  .stations.grid .copy { flex: none; width: 100%; align-items: center; gap: 0; }
+  .stations.grid .name-line { justify-content: center; }
+  .stations.grid .title {
+    font-size: 12px; line-height: 15px; white-space: normal; text-align: center;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .stations.grid .pill,
+  .stations.grid .sub,
+  .stations.grid .eq { display: none; }
+  .stations.grid .station.play .badge {
+    display: grid; position: absolute; right: -4px; bottom: -4px;
+  }
+  .fab {
+    position: absolute; z-index: 5; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 24px;
+    background: var(--primary); color: var(--on-primary); display: grid; place-items: center;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+  }
+  .screen.has-mini .fab { bottom: 104px; }
+  .fab svg { width: 24px; height: 24px; }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; pointer-events: none; }
+  .screen.has-mini .dock { height: 96px; pointer-events: auto; }
+  .gesture { position: absolute; left: 50%; bottom: 6px; width: 100px; height: 4px; margin-left: -50px; border-radius: 2px; background: rgba(255, 246, 236, 0.55); }
+  .mini {
+    display: none; position: absolute; left: 16px; right: 16px; top: 0; height: 72px;
+    align-items: center; gap: 8px; padding: 8px 12px 8px 18px;
+    border-radius: 36px; background: var(--card); border: 1px solid var(--border);
+  }
+  .screen.has-mini .mini { display: flex; }
+  .mini .who { flex: 1; min-width: 0; }
+  .mini .who b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .who span { display: block; margin-top: 2px; font-size: 12px; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-play {
+    flex: none; width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(255, 184, 112, 0.2); color: var(--accent); display: grid; place-items: center;
+  }
+  .sheet {
+    position: absolute; z-index: 20; left: 12px; right: 12px; bottom: 16px;
+    padding: 8px; border-radius: 20px; background: #3a2c24; border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+  .sheet[hidden] { display: none; }
+  .sheet .cap { padding: 8px 12px 4px; font-size: 12px; color: var(--hint); }
+  .sheet .acts { display: flex; gap: 8px; padding: 8px; }
+  .act { flex: 1; height: 64px; border-radius: 16px; display: grid; place-items: center; font-size: 11px; }
+  .act.edit { background: var(--primary); color: var(--on-primary); }
+  .act.share { background: var(--secondary); color: var(--on-secondary); }
+  .act.del { background: var(--error); color: var(--on-error); }
+  .toast {
+    position: absolute; z-index: 25; left: 12px; right: 12px; bottom: 24px;
+    min-height: 44px; display: flex; align-items: center; padding: 0 16px;
+    border-radius: 4px; background: #e6e1e5; color: #313033; font-size: 14px;
+  }
+  .toast[hidden] { display: none; }
+  .hint { margin: 14px 0 0; color: var(--hint); font-size: 13px; line-height: 1.45; }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--morph);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--morph);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .eq i { animation: none; transform: scaleY(0.7); }
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) { animation-duration: 0s; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Сетка станций</h1>
+  <p class="lead">Иконка и имя. Кнопки в шапке переключают этот вид и сегодняшний список.</p>
+  <div class="phone">
+    <div class="screen" id="screen">
+      <div class="top">
+        <span class="chip">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 .01 20.01A10 10 0 0 0 12 2zm1.2 14.3-1.7-3.8-3.8-1.7 7.2-1.7-1.7 7.2z"/></svg>
+          Каталог
+        </span>
+        <div class="switch" role="group" aria-label="Вид списка">
+          <button id="view-list" type="button" aria-label="Список" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+          </button>
+          <button id="view-grid" type="button" aria-label="Сетка" aria-pressed="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
+          </button>
+        </div>
+        <button class="more" id="more" type="button" aria-label="Ещё">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8a2 2 0 1 0 .01-4.01A2 2 0 0 0 12 8zm0 2a2 2 0 1 0 .01 4.01A2 2 0 0 0 12 10zm0 6a2 2 0 1 0 .01 4.01A2 2 0 0 0 12 16z"/></svg>
+        </button>
+      </div>
+      <div class="menu" id="menu" hidden>
+        <button type="button" data-toast="Будильники">Будильники</button>
+        <button type="button" data-toast="Настройки">Настройки</button>
+      </div>
+      <div class="search">Поиск станций</div>
+      <div class="list"><div class="stations" id="stations"></div></div>
+      <button class="fab" type="button" aria-label="Добавить">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+      </button>
+      <div class="dock">
+        <div class="mini">
+          <div class="who"><b id="mini-name"></b><span id="mini-track"></span></div>
+          <button class="mini-play" id="mini-stop" type="button" aria-label="Стоп">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 6h3v12H8zm5 0h3v12h-3z"/></svg>
+          </button>
+        </div>
+        <div class="gesture"></div>
+      </div>
+      <div class="sheet" id="sheet" hidden>
+        <div class="cap" id="sheet-name"></div>
+        <div class="acts" id="sheet-acts"></div>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+  </div>
+  <p class="hint">Тап включает и выключает станцию. В сетке удержите плитку: поделиться, изменить, удалить. У курируемых нет «Изменить».</p>
+</div>
+<script>
+const stations = [
+  { id: "znb", name: "Радио Зимы не будет", icon: "❄️", desc: "Independent Radio", track: "Поле — ночной эфир", curated: true },
+  { id: "krtd", name: "KRTD Radio", icon: "📡", desc: "Electronic", track: "Skee Mask — Session", curated: true },
+  { id: "kurs", name: "KURS Radio", icon: "🎙️", desc: "Moscow", track: "Интервью, 14:00", curated: true },
+  { id: "hkcr", name: "HKCR", icon: "🇭🇰", desc: "Hong Kong", track: "Guest mix 048", curated: true },
+  { id: "surprise", name: "SURPRISE.FM", icon: "🎁", desc: "Shows", track: "Morning show", curated: true },
+  { id: "rough", name: "Rough Radio", icon: "🎙️", desc: "Rome", track: "Live from Testaccio", curated: true },
+  { id: "nts", name: "NTS", icon: "🎧", desc: "London", track: "Dweller — 4hr", curated: false },
+  { id: "fip", name: "FIP", icon: "🎹", desc: "Paris", track: "Jazz à FIP", curated: false },
+  { id: "rinse", name: "Rinse FM", icon: "💿", desc: "UKG", track: "Nia Archives", curated: false },
+  { id: "soma", name: "SomaFM", icon: "🌊", desc: "Groove Salad", track: "Ambient beds", curated: false },
+  { id: "inter", name: "Intergalactic", icon: "🚀", desc: "FM", track: "Boards of Canada", curated: false },
+  { id: "bbc", name: "BBC 6 Music", icon: "🎸", desc: "BBC", track: "Iggy Pop", curated: false },
+];
+
+const pauseIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 6h3v12H8zm5 0h3v12h-3z"/></svg>';
+const screen = document.querySelector("#screen");
+const stationsEl = document.querySelector("#stations");
+const viewList = document.querySelector("#view-list");
+const viewGrid = document.querySelector("#view-grid");
+const menu = document.querySelector("#menu");
+const sheet = document.querySelector("#sheet");
+const sheetName = document.querySelector("#sheet-name");
+const sheetActs = document.querySelector("#sheet-acts");
+const toast = document.querySelector("#toast");
+
+let view = "grid";
+let playingId = null;
+let sheetId = null;
+let toastTimer = 0;
+let morphing = false;
+
+const byId = (id) => stations.find((item) => item.id === id);
+
+const stationHtml = (item) => {
+  const on = item.id === playingId;
+  return `<button class="station${on ? " play" : ""}" type="button" data-id="${item.id}" aria-pressed="${on}" style="view-transition-name: station-${item.id}">
+    <span class="glyph">${item.icon}<span class="badge" aria-hidden="true">${pauseIcon}</span></span>
+    <span class="copy">
+      <span class="name-line">
+        <span class="title">${item.name}</span>
+        ${item.curated ? '<span class="pill">Подборка</span>' : ""}
+      </span>
+      <span class="sub">${on ? item.track : item.desc}</span>
+    </span>
+    ${on ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}
+  </button>`;
+};
+
+const paint = () => {
+  stationsEl.classList.toggle("grid", view === "grid");
+  stationsEl.innerHTML = stations.map(stationHtml).join("");
+  viewList.setAttribute("aria-pressed", String(view === "list"));
+  viewGrid.setAttribute("aria-pressed", String(view === "grid"));
+  const current = byId(playingId);
+  screen.classList.toggle("has-mini", Boolean(current));
+  document.querySelector("#mini-name").textContent = current ? current.name : "";
+  document.querySelector("#mini-track").textContent = current ? current.track : "";
+  const picked = byId(sheetId);
+  sheet.hidden = !picked || view !== "grid";
+  if (picked) {
+    sheetName.textContent = picked.name;
+    sheetActs.innerHTML = `
+      <button class="act share" type="button" data-toast="Поделиться">Поделиться</button>
+      ${picked.curated ? "" : '<button class="act edit" type="button" data-toast="Изменить">Изменить</button>'}
+      <button class="act del" type="button" data-toast="Удалить">Удалить</button>
+    `;
+  }
+};
+
+const showToast = (text) => {
+  toast.hidden = false;
+  toast.textContent = text;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 1600);
+};
+
+const setView = (next) => {
+  if (next === view || morphing) return;
+  sheetId = null;
+  menu.hidden = true;
+  const apply = () => {
+    view = next;
+    paint();
+  };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || typeof document.startViewTransition !== "function") {
+    apply();
+    return;
+  }
+  morphing = true;
+  const transition = document.startViewTransition(apply);
+  transition.finished.finally(() => {
+    morphing = false;
+  });
+};
+
+const togglePlay = (id) => {
+  playingId = playingId === id ? null : id;
+  sheetId = null;
+  paint();
+};
+
+viewList.addEventListener("click", () => setView("list"));
+viewGrid.addEventListener("click", () => setView("grid"));
+
+document.querySelector("#more").addEventListener("click", () => {
+  menu.hidden = !menu.hidden;
+  sheetId = null;
+  paint();
+});
+
+document.querySelector("#mini-stop").addEventListener("click", () => {
+  playingId = null;
+  paint();
+});
+
+menu.addEventListener("click", (event) => {
+  const label = event.target.closest("[data-toast]")?.dataset.toast;
+  if (!label) return;
+  menu.hidden = true;
+  showToast(label);
+});
+
+sheet.addEventListener("click", (event) => {
+  const label = event.target.closest("[data-toast]")?.dataset.toast;
+  if (!label) return;
+  sheetId = null;
+  paint();
+  showToast(label);
+});
+
+stationsEl.addEventListener("pointerdown", (event) => {
+  const button = event.target.closest(".station");
+  if (!button || view !== "grid") return;
+  let held = false;
+  const timer = window.setTimeout(() => {
+    held = true;
+    sheetId = button.dataset.id;
+    menu.hidden = true;
+    paint();
+  }, 480);
+  const finish = (up) => {
+    window.clearTimeout(timer);
+    button.removeEventListener("pointerup", finish);
+    button.removeEventListener("pointercancel", finish);
+    if (up?.type === "pointerup" && !held && !morphing) togglePlay(button.dataset.id);
+  };
+  button.addEventListener("pointerup", finish);
+  button.addEventListener("pointercancel", finish);
+});
+
+stationsEl.addEventListener("pointerup", (event) => {
+  if (view === "grid") return;
+  const button = event.target.closest(".station");
+  if (!button || morphing) return;
+  togglePlay(button.dataset.id);
+});
+
+stationsEl.addEventListener("contextmenu", (event) => {
+  const button = event.target.closest(".station");
+  if (!button || view !== "grid") return;
+  event.preventDefault();
+  sheetId = button.dataset.id;
+  menu.hidden = true;
+  paint();
+});
+
+paint();
+</script>
+</body>
+</html>

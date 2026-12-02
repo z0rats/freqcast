@@ -3,9 +3,11 @@ package com.freqcast.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +32,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -43,10 +46,9 @@ import org.robolectric.shadows.ShadowToast
 
 /**
  * [MainScreen] over a real [MainViewModel] + in-memory Room and a [FakePlaybackController]:
- * the list, the header actions, play/stop routing (incl. the row tap and the metered-connection
- * prompt), syncing to playback started elsewhere, the mini player, delete + Undo, search and its
- * directory fallback,
- * and the wide-screen two-pane layout.
+ * the list and the grid (ADR-0065), the header actions, play/stop routing (incl. the row or
+ * tile tap and the metered-connection prompt), syncing to playback started elsewhere, the mini
+ * player, delete + Undo, search and its directory fallback, and the wide-screen two-pane layout.
  *
  * The main clock is driven by hand: [MainScreen]'s list mounts `rememberDragDropState`, whose
  * per-frame loop never lets an auto-advancing clock go idle (see `docs/architecture/testing-ci.md`).
@@ -85,6 +87,7 @@ class MainScreenTest {
             }
         server.start()
         settingsStore.warnOnMeteredConnection = false
+        settingsStore.stationListIsGrid = false
     }
 
     @After
@@ -232,9 +235,7 @@ class MainScreenTest {
         assertEquals(1, ShadowToast.shownToastCount())
     }
 
-    @Test
-    fun `on a metered connection with the warning on, play asks first`() {
-        settingsStore.warnOnMeteredConnection = true
+    private fun setMeteredMobile() {
         val cm = shadowOf(context.getSystemService(ConnectivityManager::class.java))
         cm.setDefaultNetworkActive(true)
         cm.setActiveNetworkInfo(
@@ -246,6 +247,12 @@ class MainScreenTest {
                 NetworkInfo.State.CONNECTED,
             ),
         )
+    }
+
+    @Test
+    fun `on a metered connection with the warning on, play asks first`() {
+        settingsStore.warnOnMeteredConnection = true
+        setMeteredMobile()
         show(jazz)
 
         composeTestRule.onNodeWithText("Jazz FM").performClick()
@@ -312,6 +319,101 @@ class MainScreenTest {
 
         composeTestRule.onNodeWithText(context.getString(R.string.discover_add)).performClick()
         composeTestRule.awaitCondition { "Directory Blues" in stationNames() }
+    }
+
+    @Test
+    fun `the grid toggle is kept, and a tile tap starts then stops the station`() {
+        show(jazz, rock)
+        composeTestRule
+            .onNodeWithContentDescription(context.getString(R.string.stations_view_list))
+            .assertIsSelected()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stations_view_grid)).performClick()
+        settle(40)
+
+        assertTrue(settingsStore.stationListIsGrid)
+        composeTestRule
+            .onNodeWithContentDescription(context.getString(R.string.stations_view_grid))
+            .assertIsSelected()
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM"), calls)
+
+        composeTestRule.onAllNodes(hasText("Jazz FM"))[0].performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM", "stop"), calls)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stations_view_list)).performClick()
+        settle(40)
+        assertFalse(settingsStore.stationListIsGrid)
+        assertEquals(2, composeTestRule.onAllNodes(hasText("Jazz FM")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `a saved grid opens as a grid, and a long-press offers edit only for a station you added`() {
+        settingsStore.stationListIsGrid = true
+        val curated = RadioStation(name = "Curated FM", streamUrl = "https://curated.example/s", isCurated = true)
+        show(curated, rock)
+        composeTestRule
+            .onNodeWithContentDescription(context.getString(R.string.stations_view_grid))
+            .assertIsSelected()
+
+        composeTestRule.onNodeWithText("Curated FM").performTouchInput { longClick() }
+        settle(30)
+        composeTestRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.share_station)).assertExists()
+        composeTestRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        settle()
+        assertEquals(listOf("delete:Curated FM"), calls)
+
+        composeTestRule.onNodeWithText("Rock FM").performTouchInput { longClick() }
+        settle(30)
+        composeTestRule.onNodeWithText(context.getString(R.string.edit)).performClick()
+        assertEquals(listOf("delete:Curated FM", "edit:Rock FM"), calls)
+    }
+
+    @Test
+    fun `switching between list and grid leaves playback running`() {
+        show(jazz, rock)
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stations_view_grid)).performClick()
+        settle(40)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stations_view_list)).performClick()
+        settle(40)
+
+        assertEquals(listOf("play:Jazz FM"), calls)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.pause)).assertExists()
+    }
+
+    @Test
+    fun `a search filters the grid the same way it filters the list`() {
+        settingsStore.stationListIsGrid = true
+        val many =
+            (1..5).map {
+                RadioStation(name = "Station $it", streamUrl = "https://s$it.example/s", customIcon = "📻")
+            }
+        show(*many.toTypedArray())
+
+        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("Station 3")
+        settle()
+        composeTestRule.onNode(hasText("Station 3") and !hasSetTextAction()).assertExists()
+        composeTestRule.onNodeWithText("Station 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a grid tap on a metered connection asks before playing`() {
+        settingsStore.warnOnMeteredConnection = true
+        settingsStore.stationListIsGrid = true
+        setMeteredMobile()
+        show(jazz)
+
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        composeTestRule.onNodeWithText(context.getString(R.string.metered_connection_dialog_message)).assertExists()
+        composeTestRule.onNodeWithText(context.getString(R.string.metered_connection_continue)).performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM"), calls)
     }
 
     @Test

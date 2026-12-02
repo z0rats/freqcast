@@ -72,6 +72,8 @@
     <string name="export_clip_not_enough_buffer">Aún no hay suficiente búfer</string>
     <string name="export_clip_failed_toast">No se pudo exportar el clip</string>
     <string name="more_options">Más opciones</string>
+    <string name="stations_view_list">Lista</string>
+    <string name="stations_view_grid">Cuadrícula</string>
     <string name="export_stations">Exportar emisoras</string>
     <string name="share_station">Compartir emisora</string>
     <string name="import_stations">Importar emisoras</string>

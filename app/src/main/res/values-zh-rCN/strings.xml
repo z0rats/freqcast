@@ -72,6 +72,8 @@
     <string name="export_clip_not_enough_buffer">缓冲时间还不够</string>
     <string name="export_clip_failed_toast">片段导出失败</string>
     <string name="more_options">更多选项</string>
+    <string name="stations_view_list">列表</string>
+    <string name="stations_view_grid">网格</string>
     <string name="export_stations">导出电台</string>
     <string name="share_station">分享电台</string>
     <string name="import_stations">导入电台</string>

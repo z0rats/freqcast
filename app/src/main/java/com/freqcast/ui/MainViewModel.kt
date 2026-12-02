@@ -40,6 +40,9 @@ class MainViewModel(
     private val _currentPlayingStationId = MutableStateFlow<Long?>(null)
     val currentPlayingStationId: StateFlow<Long?> = _currentPlayingStationId.asStateFlow()
 
+    private val _stationGrid = MutableStateFlow(settingsStore.stationListIsGrid)
+    val stationGrid: StateFlow<Boolean> = _stationGrid.asStateFlow()
+
     private val curatedPackSeeder = CuratedPackSeeder(repository, settingsStore)
     val swipeHintStationId: StateFlow<Long?> = curatedPackSeeder.swipeHintStationId
 
@@ -102,6 +105,13 @@ class MainViewModel(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    /** Switches the main screen between the station list and the icon grid (ADR-0065). */
+    fun setStationGrid(grid: Boolean) {
+        if (_stationGrid.value == grid) return
+        _stationGrid.value = grid
+        settingsStore.stationListIsGrid = grid
     }
 
     fun updateCurrentPlayingStation(stationId: Long?) {

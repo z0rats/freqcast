@@ -72,6 +72,8 @@
     <string name="export_clip_not_enough_buffer">Not enough buffered yet</string>
     <string name="export_clip_failed_toast">Couldn\'t export clip</string>
     <string name="more_options">More options</string>
+    <string name="stations_view_list">List</string>
+    <string name="stations_view_grid">Grid</string>
     <string name="export_stations">Export stations</string>
     <string name="share_station">Share station</string>
     <string name="import_stations">Import stations</string>

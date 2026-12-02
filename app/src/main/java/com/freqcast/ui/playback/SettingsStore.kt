@@ -3,8 +3,7 @@ package com.freqcast.ui.playback
 import android.content.Context
 
 /**
- * Persists app-wide user preferences (currently just the metered-connection playback warning),
- * mirroring [PlaybackStateStore]'s SharedPreferences-backed shape.
+ * Persists app-wide user preferences, mirroring [PlaybackStateStore]'s SharedPreferences-backed shape.
  */
 class SettingsStore(
     context: Context,
@@ -38,12 +37,21 @@ class SettingsStore(
         get() = prefs.getBoolean(KEY_SHOWN_SWIPE_HINT, false)
         set(value) = prefs.edit().putBoolean(KEY_SHOWN_SWIPE_HINT, value).apply()
 
+    /**
+     * Whether the main screen shows stations as a grid of icons instead of the list.
+     * Default is the list (ADR-0065).
+     */
+    var stationListIsGrid: Boolean
+        get() = prefs.getBoolean(KEY_STATION_LIST_IS_GRID, false)
+        set(value) = prefs.edit().putBoolean(KEY_STATION_LIST_IS_GRID, value).apply()
+
     companion object {
         private const val PREFS_NAME = "settings"
         private const val KEY_WARN_ON_METERED = "warn_on_metered_connection"
         private const val KEY_TIMESHIFT_BUFFER_SIZE_MB = "timeshift_buffer_size_mb"
         private const val KEY_SEEDED_CURATED_PACK = "seeded_curated_pack"
         private const val KEY_SHOWN_SWIPE_HINT = "shown_swipe_hint"
+        private const val KEY_STATION_LIST_IS_GRID = "station_list_is_grid"
     }
 }
 

@@ -38,6 +38,7 @@ Freqcast lets you paste the station's website instead. It first checks Radio Bro
 - 🤖 Play or stop a saved station via Gemini and other AI assistants, without opening the app (Android 16+)
 - 📤 Import/export station lists (JSON, OPML, M3U, PLS) and share single stations
 - ↕️ Drag to reorder your station list; launcher shortcuts for your last-played and top stations
+- 🧩 Switch the library to a grid of icons: tap to play or stop, long-press to share, edit or delete
 - 📱 Tablet and foldable layouts
 - 🌐 Localized into English, Russian, Spanish and Simplified Chinese
 
