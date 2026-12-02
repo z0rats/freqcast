@@ -1,0 +1,3 @@
+🧩 Switch the library between a list and a grid of icons. Tap a station to play or stop; long-press to share, edit, or delete.
+
+📻 Pasting a BBC live page now finds that station's stream.

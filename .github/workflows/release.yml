@@ -66,5 +66,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          NOTES=$(ls fastlane/metadata/android/en-US/changelogs/*.txt | sort -V | tail -1)
           gh release create "${GITHUB_REF#refs/tags/}" "freqcast-${APK_VERSION}.apk" \
-            --generate-notes
+            --notes-file "$NOTES"
