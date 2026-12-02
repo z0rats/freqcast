@@ -50,12 +50,24 @@ class StationUrlResolverTest {
     private fun resolver(
         radioBrowserApi: RadioBrowserApi = RadioBrowserApi(baseUrl = server.url("/")),
         webViewSniff: (suspend (String) -> SniffOutcome)? = null,
+        bbcLiveUrls: BbcLiveUrls = BbcLiveUrls(),
     ) = StationUrlResolver(
         radioBrowserApi = radioBrowserApi,
         streamValidator = StreamValidator(client = loopbackClient),
         client = loopbackClient,
         webViewSniff = webViewSniff,
+        bbcLiveUrls = bbcLiveUrls,
     )
+
+    private fun mockBbcLiveUrls() =
+        BbcLiveUrls(
+            tokenUrl = { serviceId -> server.url("/v2/sign/token/$serviceId").toString() },
+            mediaSelectorUrl = { serviceId ->
+                server
+                    .url("/mediaselector/6/select/version/2.0/mediaset/pc/vpid/$serviceId/format/json")
+                    .toString()
+            },
+        )
 
     @Test
     fun `resolve uses a pasted direct audio stream as-is without searching the directory`() =
@@ -1104,6 +1116,159 @@ class StationUrlResolverTest {
                     .resolveHomepage("http://myradio.test:${server.port}/")
 
             assertEquals(Resolution.NotFound(tlsBlocked = false), result)
+        }
+
+    @Test
+    fun `bbc live service id is the path slug on audio and sounds urls`() {
+        val urls = resolver()
+        assertEquals(
+            "bbc_radio_fourfm",
+            urls.bbcLiveServiceId("https://www.bbc.com/audio/play/live/bbc_radio_fourfm"),
+        )
+        assertEquals(
+            "bbc_radio_one",
+            urls.bbcLiveServiceId("https://www.bbc.co.uk/sounds/play/live/bbc_radio_one"),
+        )
+        assertEquals(
+            "bbc_radio_two",
+            urls.bbcLiveServiceId("https://www.bbc.co.uk/sounds/play/live:bbc_radio_two/"),
+        )
+        assertNull(urls.bbcLiveServiceId("https://www.bbc.com/news/articles/something"))
+        assertNull(urls.bbcLiveServiceId("https://www.bbc.co.uk/sounds/play/live:bbc_radio_fourfm/extra"))
+    }
+
+    @Test
+    fun `pickBbcHlsUrl prefers the https connection with the lowest priority number`() {
+        val json =
+            """
+            {"media":[{"connection":[
+              {"transferFormat":"hls","protocol":"http","priority":"1","href":"http://cdn.example/low.m3u8"},
+              {"transferFormat":"hls","protocol":"https","priority":"20","href":"https://cdn.example/later.m3u8"},
+              {"transferFormat":"dash","protocol":"https","priority":"1","href":"https://cdn.example/audio.mpd"},
+              {"transferFormat":"hls","protocol":"https","priority":"10","href":"https://cdn.example/best.m3u8"}
+            ]}]}
+            """.trimIndent()
+
+        assertEquals("https://cdn.example/best.m3u8", StationUrlResolver.pickBbcHlsUrl(json))
+    }
+
+    @Test
+    fun `pickBbcHlsUrl falls back to http when the selector offers no https hls`() {
+        val json =
+            """
+            {"media":[{"connection":[
+              {"transferFormat":"hls","protocol":"http","priority":"10","href":"http://cdn.example/a.m3u8"}
+            ]}]}
+            """.trimIndent()
+
+        assertEquals("http://cdn.example/a.m3u8", StationUrlResolver.pickBbcHlsUrl(json))
+    }
+
+    @Test
+    fun `resolve turns a pasted BBC Radio 4 live page into the HLS master`() =
+        runTest {
+            val pageUrl = "http://www.bbc.com:${server.port}/audio/play/live/bbc_radio_fourfm"
+            val masterUrl = server.url("/bbc_radio_fourfm.m3u8").toString()
+            val seenAuthorization = mutableListOf<String?>()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val path = request.requestUrl!!.encodedPath
+                        if (path.contains("mediaselector")) seenAuthorization += request.getHeader("Authorization")
+                        return when (path) {
+                            "/audio/play/live/bbc_radio_fourfm" -> {
+                                MockResponse().setBody(
+                                    """
+                                    <html><head>
+                                      <title>BBC Audio | Radio 4 | Listen Live</title>
+                                      <link rel="icon" href="/r4.png">
+                                    </head></html>
+                                    """.trimIndent(),
+                                )
+                            }
+
+                            "/v2/sign/token/bbc_radio_fourfm" -> {
+                                MockResponse().setBody("""{"token":"test-token"}""")
+                            }
+
+                            "/mediaselector/6/select/version/2.0/mediaset/pc/vpid/bbc_radio_fourfm/format/json" -> {
+                                MockResponse().setBody(
+                                    """
+                                    {"media":[{"connection":[
+                                      {"transferFormat":"hls","protocol":"https","priority":"10","href":"$masterUrl"},
+                                      {"transferFormat":"dash","protocol":"https","priority":"10","href":"https://cdn.example/a.mpd"}
+                                    ]}]}
+                                    """.trimIndent(),
+                                )
+                            }
+
+                            "/bbc_radio_fourfm.m3u8" -> {
+                                MockResponse()
+                                    .setResponseCode(200)
+                                    .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                            }
+
+                            "/r4.png" -> {
+                                MockResponse().setResponseCode(200)
+                            }
+
+                            else -> {
+                                MockResponse().setResponseCode(404)
+                            }
+                        }
+                    }
+                }
+
+            val result = resolver(bbcLiveUrls = mockBbcLiveUrls()).resolveHomepage(pageUrl)
+
+            val station = (result as Resolution.Found).station
+            assertEquals(masterUrl, station.streamUrl)
+            assertTrue(station.isHls)
+            assertEquals("BBC Audio | Radio 4 | Listen Live", station.name)
+            assertEquals("http://www.bbc.com:${server.port}/r4.png", station.favicon)
+            assertEquals(listOf("Bearer test-token"), seenAuthorization)
+        }
+
+    @Test
+    fun `a BBC live page whose media selector misses falls through to the directory`() =
+        runTest {
+            routeByPath(
+                mapOf(
+                    "/v2/sign/token/bbc_radio_one" to MockResponse().setResponseCode(404),
+                    "/json/stations/search" to MockResponse().setBody("[]"),
+                    "/sounds/play/live/bbc_radio_one" to
+                        MockResponse().setBody("<html><body>no player markup</body></html>"),
+                ),
+            )
+
+            val result =
+                resolver(bbcLiveUrls = mockBbcLiveUrls()).resolveHomepage(
+                    "http://www.bbc.co.uk:${server.port}/sounds/play/live/bbc_radio_one",
+                )
+
+            assertEquals(Resolution.NotFound(tlsBlocked = false), result)
+        }
+
+    @Test
+    fun `a BBC article URL does not call the live media selector`() =
+        runTest {
+            val paths = mutableListOf<String>()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        paths += request.requestUrl!!.encodedPath
+                        return when {
+                            request.path.orEmpty().startsWith("/json/") -> MockResponse().setBody("[]")
+                            else -> MockResponse().setBody("<html><title>News</title></html>")
+                        }
+                    }
+                }
+
+            resolver(bbcLiveUrls = mockBbcLiveUrls()).resolveHomepage(
+                "http://www.bbc.com:${server.port}/news/uk",
+            )
+
+            assertTrue(paths.none { it.contains("sign/token") || it.contains("mediaselector") })
         }
 
     @Test

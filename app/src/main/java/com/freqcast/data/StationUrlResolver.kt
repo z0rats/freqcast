@@ -79,6 +79,20 @@ sealed interface Resolution {
     ) : Resolution
 }
 
+/**
+ * Hosts [StationUrlResolver] asks when a pasted URL is a BBC live page. [tokenUrl] is
+ * `GET /v2/sign/token/{service}` (no API key). [mediaSelectorUrl] is media selector 6, mediaset
+ * `pc`, which returns the worldwide non-DRM HLS connections for that service id.
+ */
+class BbcLiveUrls(
+    val tokenUrl: (String) -> String = { serviceId ->
+        "https://rms.api.bbc.co.uk/v2/sign/token/$serviceId"
+    },
+    val mediaSelectorUrl: (String) -> String = { serviceId ->
+        "https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/mediaset/pc/vpid/$serviceId/format/json"
+    },
+)
+
 /** Which step of [StationUrlResolver.resolve] is currently running, for a caller to show as progress. */
 enum class ResolveStage {
     /** Probing the pasted URL itself - it may already be a direct stream, no resolving needed. */
@@ -98,6 +112,10 @@ enum class ResolveStage {
  * Turns a station's homepage URL (all a non-technical user usually has to paste into
  * [com.freqcast.ui.AddStationScreen]) into a playable stream URL, so "add station" doesn't
  * require already knowing the raw Icecast/Shoutcast mount. Tries, in order:
+ * 0. A BBC Audio/Sounds live page (`/audio/play/live/{service}` or `/sounds/play/live[:/]{service}`)
+ *    — the HTML never contains a stream URL, and `bbc.com` / `bbc.co.uk` is shared by every BBC
+ *    station, so a homepage-host directory match cannot name the one the user pasted (ADR-0064).
+ *    The public RMS sign-token plus media selector `pc` returns that service's HLS master.
  * 1. [RadioBrowserApi] - the station may already be cataloged there, keyed off its `homepage`
  *    field, with a known-good stream URL (no scraping needed).
  * 2. The homepage's own HTML - `<audio>`/`<source>` tags, linked `.pls`/`.m3u`/`.m3u8` playlists,
@@ -139,6 +157,11 @@ class StationUrlResolver(
      * [com.freqcast.util.WebViewStreamSniffer].
      */
     private val webViewSniff: (suspend (String) -> SniffOutcome)? = null,
+    /**
+     * Where [fromBbcLive] asks for a sign token and a media-selector document. Defaults are the
+     * public BBC hosts; tests point both at [okhttp3.mockwebserver.MockWebServer].
+     */
+    private val bbcLiveUrls: BbcLiveUrls = BbcLiveUrls(),
 ) {
     /**
      * The one entry point for anything pasted into [com.freqcast.ui.AddStationScreen]'s URL field.
@@ -192,6 +215,13 @@ class StationUrlResolver(
                 withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
                     val normalizedUrl = withScheme(homepageUrl)
                     val host = hostOf(normalizedUrl) ?: return@withTimeoutOrNull null
+                    // Before the directory: a BBC live URL's host is shared, so stage 1 would
+                    // stop on Ambiguous and never reach a stream (ADR-0064). A miss falls through.
+                    val bbcServiceId = bbcLiveServiceId(normalizedUrl)
+                    if (bbcServiceId != null) {
+                        onStage(ResolveStage.SCANNING_PAGE)
+                        fromBbcLive(normalizedUrl, bbcServiceId)?.let { return@withTimeoutOrNull Resolution.Found(it) }
+                    }
                     onStage(ResolveStage.SEARCHING_DIRECTORY)
                     when (val directoryResult = fromDirectory(host)) {
                         is DirectoryResult.Match -> {
@@ -276,6 +306,51 @@ class StationUrlResolver(
                 DirectoryResult.Ambiguous(matches)
             }
         }
+    }
+
+    /**
+     * BBC Audio / Sounds live page → the service's HLS master (ADR-0064). The page HTML has no
+     * stream URL; `GET /v2/sign/token/{service}` is unauthenticated and the media selector answers
+     * `Authorization: Bearer` with a non-DRM simulcast master (`a.files.bbci.co.uk/.../service.m3u8`),
+     * which itself points at the current Akamai media playlist. The master is what we save: the
+     * pool id in that playlist rotates, the master does not.
+     */
+    private suspend fun fromBbcLive(
+        pageUrl: String,
+        serviceId: String,
+    ): ResolvedStation? =
+        coroutineScope {
+            val pageDeferred = async { fetchText(pageUrl) }
+            val token = bbcSignToken(serviceId)
+            val hls = token?.let { bbcHlsUrl(serviceId, it) }
+            if (hls == null || !streamValidator.isPlayableStream(hls)) {
+                pageDeferred.cancel()
+                return@coroutineScope null
+            }
+            val html = pageDeferred.await()
+            ResolvedStation(
+                streamUrl = hls,
+                isHls = true,
+                name = html?.let(::extractTitle),
+                favicon = html?.let { extractFavicon(it, pageUrl) },
+            )
+        }
+
+    private fun bbcSignToken(serviceId: String): String? {
+        val body = fetchText(bbcLiveUrls.tokenUrl(serviceId)) ?: return null
+        return runCatching { JSONObject(body).optString("token") }.getOrNull()?.takeIf(String::isNotBlank)
+    }
+
+    private fun bbcHlsUrl(
+        serviceId: String,
+        token: String,
+    ): String? {
+        val body =
+            fetchText(
+                bbcLiveUrls.mediaSelectorUrl(serviceId),
+                mapOf("Authorization" to "Bearer $token"),
+            ) ?: return null
+        return pickBbcHlsUrl(body)
     }
 
     /** The stream-playability probe + favicon lookup for a single known directory listing - shared by [fromDirectory]'s unambiguous-match case and [resolveCandidate]. */
@@ -768,6 +843,18 @@ class StationUrlResolver(
     private fun withScheme(url: String): String = if (!url.contains("://")) "http://$url" else url
 
     /**
+     * Service id from a BBC Audio or Sounds live page, or null. Same parser for every national
+     * station (`bbc_radio_fourfm`, `bbc_radio_one`, …) — the id is whatever the path names.
+     * An optional port is only so tests can serve the page from [okhttp3.mockwebserver.MockWebServer].
+     */
+    internal fun bbcLiveServiceId(url: String): String? =
+        BBC_LIVE_URL_REGEX
+            .matchEntire(withScheme(url).trim())
+            ?.groupValues
+            ?.get(1)
+            ?.lowercase()
+
+    /**
      * GETs [url] as text, capped at [MAX_FETCH_BYTES] via [okhttp3.Response.peekBody] - a page is
      * never anywhere near that large, but an audio stream mistaken for a homepage (e.g. a
      * directory-search false positive) is unbounded, and peeking rather than reading the full
@@ -814,6 +901,47 @@ class StationUrlResolver(
         private const val RESOLVE_CANDIDATE_TIMEOUT_MS = 15_000L
 
         private val TITLE_REGEX = Regex("""<title\b[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+
+        /**
+         * `bbc.com/audio/play/live/{id}` and `bbc.co.uk/sounds/play/live/{id}` or `live:{id}`.
+         * Other BBC paths (articles, schedules, episode pages) do not match.
+         */
+        private val BBC_LIVE_URL_REGEX =
+            Regex(
+                "^https?://(?:www\\.)?bbc\\.(?:com|co\\.uk)(?::\\d+)?" +
+                    "/(?:audio/play/live/|sounds/play/live[:/])([A-Za-z0-9_]+)/?(?:\\?[^#]*)?(?:#.*)?$",
+                RegexOption.IGNORE_CASE,
+            )
+
+        /**
+         * HTTPS HLS connection with the lowest `priority` number (BBC uses 10 ahead of 20).
+         * Falls back to HTTP HLS when the document has no HTTPS one. Null when nothing is HLS.
+         */
+        internal fun pickBbcHlsUrl(json: String): String? {
+            val media = runCatching { JSONObject(json).optJSONArray("media") }.getOrNull() ?: return null
+            val candidates =
+                (0 until media.length()).flatMap { index ->
+                    val connections =
+                        media.optJSONObject(index)?.optJSONArray("connection") ?: return@flatMap emptyList()
+                    (0 until connections.length()).mapNotNull { connectionIndex ->
+                        val connection = connections.optJSONObject(connectionIndex) ?: return@mapNotNull null
+                        val href = connection.optString("href")
+                        val hls = connection.optString("transferFormat").equals("hls", ignoreCase = true)
+                        val https =
+                            connection.optString("protocol").equals("https", ignoreCase = true) ||
+                                href.startsWith("https://")
+                        val priority = connection.optString("priority").toIntOrNull() ?: Int.MAX_VALUE
+                        if (!hls || (!href.startsWith("http://") && !href.startsWith("https://"))) {
+                            null
+                        } else {
+                            Triple(https, priority, href)
+                        }
+                    }
+                }
+            val httpsCandidates = candidates.filter { it.first }
+            return (httpsCandidates.ifEmpty { candidates }).minByOrNull { it.second }?.third
+        }
+
         private val HTML_ENTITIES =
             mapOf(
                 "&amp;" to "&",

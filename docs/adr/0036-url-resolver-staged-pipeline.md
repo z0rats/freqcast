@@ -2,7 +2,7 @@
 
 Status: Accepted · Area: discovery
 
-**Decision.** `StationUrlResolver.resolve(url, onStage): Resolution` (`Found`/`Ambiguous`/`NotFound(tlsBlocked)`) is the single entry point; `AddStationViewModel.save()` maps it with one `when`. Stages, each only if the previous found nothing:
+**Decision.** `StationUrlResolver.resolve(url, onStage): Resolution` (`Found`/`Ambiguous`/`NotFound(tlsBlocked)`) is the single entry point; `AddStationViewModel.save()` maps it with one `when`. A BBC Audio/Sounds live URL is resolved before these stages (ADR-0064). Stages, each only if the previous found nothing:
 0. probe the typed URL (`CHECKING_URL`, `StreamValidator.probe()`); only if unreachable / not audio continue into `internal resolveHomepage()`;
 1. `fromDirectory` — Radio Browser match on `homepage` host (ADR-0037);
 2. `fromHtml` — regex over raw HTML;
