@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
+import android.util.LruCache
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -25,6 +26,19 @@ object IconStorage {
     private const val ICONS_DIR = "station_icons"
     private const val ICONS_URI_SEGMENT = "icons"
     private const val MAX_DIMENSION_PX = 512
+
+    /**
+     * Decoded station icons, keyed by file path. The list and the grid each `remember` their own
+     * copy, so a view switch would otherwise `decodeFile` the same JPEGs again on the main thread
+     * (ADR-0067). Entries are dropped in [delete]; bitmaps are not recycled, callers may still draw them.
+     */
+    private val decodedBitmaps =
+        object : LruCache<String, Bitmap>(8 * 1024) {
+            override fun sizeOf(
+                key: String,
+                value: Bitmap,
+            ): Int = (value.byteCount / 1024).coerceAtLeast(1)
+        }
 
     /**
      * Largest side of the JPEG placed in [androidx.media3.common.MediaMetadata.artworkData].
@@ -342,18 +356,20 @@ object IconStorage {
     /** Deletes a previously saved icon file. No-op for anything that isn't one of our own files (e.g. an emoji string). */
     fun delete(customIcon: String?) {
         if (customIcon == null || !isImagePath(customIcon)) return
+        decodedBitmaps.remove(customIcon)
         val file = File(customIcon)
         if (file.parentFile?.name == ICONS_DIR) {
             file.delete()
         }
     }
 
-    fun decodeBitmap(path: String): Bitmap? =
-        if (File(path).exists()) {
-            BitmapFactory.decodeFile(path)
-        } else {
-            null
-        }
+    fun decodeBitmap(path: String): Bitmap? {
+        decodedBitmaps.get(path)?.let { return it }
+        if (!File(path).exists()) return null
+        val bitmap = BitmapFactory.decodeFile(path) ?: return null
+        decodedBitmaps.put(path, bitmap)
+        return bitmap
+    }
 
     private fun decodeSampledBitmap(file: File): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

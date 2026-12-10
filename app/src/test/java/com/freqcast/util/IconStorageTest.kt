@@ -133,6 +133,17 @@ class IconStorageTest {
     }
 
     @Test
+    fun `decodeBitmap reuses the bitmap until the icon is deleted`() {
+        val path = IconStorage.saveImage(context, sourceUriFor(32, 32))!!
+
+        val first = IconStorage.decodeBitmap(path)
+        assertTrue(first === IconStorage.decodeBitmap(path))
+
+        IconStorage.delete(path)
+        assertNull(IconStorage.decodeBitmap(path))
+    }
+
+    @Test
     fun `decodeBitmap returns null for a missing file`() {
         assertNull(IconStorage.decodeBitmap("/no/such/file.jpg"))
     }
