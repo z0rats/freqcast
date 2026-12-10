@@ -94,6 +94,7 @@
   var BUFFERS = [[15, 12], [30, 25], [60, 50], [120, 100]];
   var LANGS = [STR.sSystem, 'English', 'Español', 'Русский', '中文'];
   var PALETTES = [STR.sAmber, STR.sNight, STR.sSea, STR.sPine, STR.sViolet, STR.sRose];
+  var PALETTE_IDS = ['amber', 'night', 'sea', 'pine', 'violet', 'rose'];
   var APP_VERSION = '3.20.0';
 
   // ---- layout constants (dp), same as the Compose code ----
@@ -127,6 +128,8 @@
     open: '<svg viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>',
     drop: '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>',
     cell: '<svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3V4zM5 14h3v6H5v-6zm6-5h3v11h-3V9z"/></svg>',
+    grid: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>',
+    list: '<svg viewBox="0 0 24 24"><path d="M4 5h2v2H4V5zm4 0h12v2H8V5zM4 11h2v2H4v-2zm4 0h12v2H8v-2zm-4 6h2v2H4v-2zm4 0h12v2H8v-2z"/></svg>',
     history: '<svg viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>',
     down: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
@@ -234,7 +237,7 @@
   var top = el('div', 'fc-top');
   var chip = el('button', 'fc-chip', I.discover + '<span>' + esc(STR.discover) + '</span>');
   var topActions = el('div', 'fc-top-actions');
-  var viewBtn = el('button', 'fc-icon-btn', I.cell);
+  var viewBtn = el('button', 'fc-icon-btn', I.grid);
   viewBtn.setAttribute('aria-label', STR.gridView);
   viewBtn.setAttribute('aria-pressed', 'false');
   var moreBtn = el('button', 'fc-icon-btn', I.more);
@@ -247,6 +250,7 @@
   viewBtn.addEventListener('click', function () {
     markInteracted();
     gridMode = !gridMode;
+    viewBtn.innerHTML = gridMode ? I.list : I.grid;
     viewBtn.setAttribute('aria-pressed', String(gridMode));
     viewBtn.setAttribute('aria-label', gridMode ? STR.listView : STR.gridView);
     layout();
@@ -417,7 +421,8 @@
       if (r.removed) return;
       if (shown[r.s.id] == null) { r.el.classList.add('fc-gone'); return; }
       r.el.classList.remove('fc-gone');
-      if (!gridMode && !r.el.classList.contains('fc-lifted')) r.el.style.top = (LIST_TOP + shown[r.s.id] * (ROW_H + ROW_GAP)) + 'px';
+      if (gridMode) r.el.style.top = 'auto';
+      else if (!r.el.classList.contains('fc-lifted')) r.el.style.top = (LIST_TOP + shown[r.s.id] * (ROW_H + ROW_GAP)) + 'px';
     });
     inner.style.height = gridMode ? 'auto' : (vis.length ? LIST_TOP + vis.length * (ROW_H + ROW_GAP) - ROW_GAP + LIST_BOTTOM : 0) + 'px';
     empty.classList.toggle('fc-show', stations.length === 0);
@@ -739,10 +744,9 @@
     [main, bottom].forEach(function (e) { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); });
   }
 
-  function makeOverlay(title, barBg) {
+  function makeOverlay(title) {
     var ov = el('div', 'fc-ov');
     var bar = el('div', 'fc-ov-bar');
-    bar.style.background = barBg;
     bar.appendChild(makeStatusBar());
     var tb = el('div', 'fc-ov-toolbar');
     var back = el('button', 'fc-ov-back', I.back);
@@ -886,7 +890,7 @@
   }
 
   // ---- Discover screen ----
-  var dz = makeOverlay(STR.discover, 'rgba(41,30,23,0.9)');
+  var dz = makeOverlay(STR.discover);
   var D = { mode: 'name', query: '', results: [], searching: false, hasSearched: false, error: null, browse: [], browseRegion: null,
             loadingBrowse: false, browseLoaded: false, denied: false, genre: null, tags: [], added: {} };
   var reqId = 0, debounceTimer = null, suggestTimer = null, suggestId = 0;
@@ -1158,7 +1162,7 @@
   chip.addEventListener('click', function () { markInteracted(); dz.open(); });
 
   // ---- Settings screen (UI only; the switch and pickers change their own value) ----
-  var sz = makeOverlay(STR.settings, '#241a15');
+  var sz = makeOverlay(STR.settings);
   sz.body.classList.add('fc-sz-body');
 
   function section(label) { return txt('div', 'fc-slabel', label); }
@@ -1208,8 +1212,12 @@
     p1.appendChild(langRow); p1.appendChild(divider());
 
     var themeVal = txt('span', 'fc-sval', STR.sAmber);
-    var themeRow = sRow(I.bug, STR.sTheme, valueTrail(themeVal), function () { toggleTheme(); });
-    var toggleTheme = dropdown(themeRow, PALETTES, function (i) { themeVal.textContent = PALETTES[i]; });
+    var themeRow = sRow(I.star, STR.sTheme, valueTrail(themeVal), function () { toggleTheme(); });
+    var toggleTheme = dropdown(themeRow, PALETTES, function (i) {
+      themeVal.textContent = PALETTES[i];
+      PALETTE_IDS.forEach(function (id) { root.classList.remove('fc-theme-' + id); });
+      if (PALETTE_IDS[i] !== 'amber') root.classList.add('fc-theme-' + PALETTE_IDS[i]);
+    });
     p1.appendChild(themeRow); p1.appendChild(divider());
 
     var animSw = el('span', 'fc-switch fc-on');
