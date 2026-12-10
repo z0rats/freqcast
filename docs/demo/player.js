@@ -32,6 +32,8 @@
       locUnavailable: 'Couldn’t determine your location. Check that location services are on and try again',
       sslWarn: 'This station’s HTTPS certificate failed validation and it may not play reliably', visit: 'Visit website',
       sGeneral: 'General', sBackup: 'Backup', sSupport: 'Support', sLanguage: 'Language', sSystem: 'System default',
+      sTheme: 'Theme', sAmber: 'Amber', sNight: 'Night', sSea: 'Sea', sPine: 'Pine', sViolet: 'Violet', sRose: 'Rose',
+      sLayoutAnimation: 'Animate list and grid', listView: 'List view', gridView: 'Grid view',
       sMetered: 'Mobile data warning', sBuffer: 'Rewind buffer size', sBufShort: '%1$d MB', sBufValue: '%1$d MB (~%2$d min)',
       sExport: 'Export stations', sImport: 'Import stations', sRestore: 'Restore curated stations',
       sRestored: 'Restored %1$d station(s)', sBattery: 'Disable battery optimization',
@@ -59,6 +61,8 @@
       locUnavailable: 'Не удалось определить местоположение. Проверьте, включена ли геолокация, и попробуйте снова',
       sslWarn: 'HTTPS-сертификат этой станции не прошёл проверку — она может воспроизводиться нестабильно', visit: 'Открыть сайт',
       sGeneral: 'Основные', sBackup: 'Резервная копия', sSupport: 'Поддержка', sLanguage: 'Язык', sSystem: 'Как в системе',
+      sTheme: 'Тема', sAmber: 'Янтарь', sNight: 'Ночь', sSea: 'Море', sPine: 'Хвоя', sViolet: 'Фиолет', sRose: 'Роза',
+      sLayoutAnimation: 'Анимировать список и сетку', listView: 'Вид списком', gridView: 'Вид сеткой',
       sMetered: 'Предупреждение о мобильном интернете', sBuffer: 'Размер буфера перемотки', sBufShort: '%1$d МБ', sBufValue: '%1$d МБ (~%2$d мин)',
       sExport: 'Экспорт станций', sImport: 'Импорт станций', sRestore: 'Восстановить подборку станций',
       sRestored: 'Восстановлено станций: %1$d', sBattery: 'Отключить оптимизацию батареи',
@@ -89,7 +93,8 @@
                    ['FR', 'France'], ['IT', 'Italy'], ['GB', 'United Kingdom'], ['PL', 'Poland'], ['CN', 'China']];
   var BUFFERS = [[15, 12], [30, 25], [60, 50], [120, 100]];
   var LANGS = [STR.sSystem, 'English', 'Español', 'Русский', '中文'];
-  var APP_VERSION = '3.16.0';
+  var PALETTES = [STR.sAmber, STR.sNight, STR.sSea, STR.sPine, STR.sViolet, STR.sRose];
+  var APP_VERSION = '3.20.0';
 
   // ---- layout constants (dp), same as the Compose code ----
   var ROW_H = 80, ROW_GAP = 8, LIST_TOP = 8, LIST_BOTTOM = 88;
@@ -148,6 +153,7 @@
   var status = 'paused';                      // of the current station: playing | starting | paused | error
   var errorText = null;
   var query = '';
+  var gridMode = false;
   var hintDone = false, hintCancelled = false, interacted = false;
   var scale = 1;
   var curatedStations = CURATED.map(function (c) { c.id = nextId++; c.curated = true; return c; });
@@ -227,11 +233,24 @@
 
   var top = el('div', 'fc-top');
   var chip = el('button', 'fc-chip', I.discover + '<span>' + esc(STR.discover) + '</span>');
+  var topActions = el('div', 'fc-top-actions');
+  var viewBtn = el('button', 'fc-icon-btn', I.cell);
+  viewBtn.setAttribute('aria-label', STR.gridView);
+  viewBtn.setAttribute('aria-pressed', 'false');
   var moreBtn = el('button', 'fc-icon-btn', I.more);
   moreBtn.setAttribute('aria-label', STR.more);
   moreBtn.setAttribute('aria-haspopup', 'menu');
   top.appendChild(chip);
-  top.appendChild(moreBtn);
+  topActions.appendChild(viewBtn);
+  topActions.appendChild(moreBtn);
+  top.appendChild(topActions);
+  viewBtn.addEventListener('click', function () {
+    markInteracted();
+    gridMode = !gridMode;
+    viewBtn.setAttribute('aria-pressed', String(gridMode));
+    viewBtn.setAttribute('aria-label', gridMode ? STR.listView : STR.gridView);
+    layout();
+  });
   main.appendChild(top);
 
   var menu = el('div', 'fc-menu');
@@ -392,14 +411,15 @@
     var vis = visible();
     var shown = {};
     vis.forEach(function (s, i) { shown[s.id] = i; });
+    inner.classList.toggle('fc-grid', gridMode);
     Object.keys(rows).forEach(function (k) {
       var r = rows[k];
       if (r.removed) return;
       if (shown[r.s.id] == null) { r.el.classList.add('fc-gone'); return; }
       r.el.classList.remove('fc-gone');
-      if (!r.el.classList.contains('fc-lifted')) r.el.style.top = (LIST_TOP + shown[r.s.id] * (ROW_H + ROW_GAP)) + 'px';
+      if (!gridMode && !r.el.classList.contains('fc-lifted')) r.el.style.top = (LIST_TOP + shown[r.s.id] * (ROW_H + ROW_GAP)) + 'px';
     });
-    inner.style.height = (vis.length ? LIST_TOP + vis.length * (ROW_H + ROW_GAP) - ROW_GAP + LIST_BOTTOM : 0) + 'px';
+    inner.style.height = gridMode ? 'auto' : (vis.length ? LIST_TOP + vis.length * (ROW_H + ROW_GAP) - ROW_GAP + LIST_BOTTOM : 0) + 'px';
     empty.classList.toggle('fc-show', stations.length === 0);
     noResults.classList.toggle('fc-show', stations.length > 0 && vis.length === 0);
     list.style.display = vis.length ? '' : 'none';
@@ -1186,6 +1206,22 @@
     var langRow = sRow(I.globe, STR.sLanguage, valueTrail(langVal), function () { toggleLang(); });
     var toggleLang = dropdown(langRow, LANGS, function (i) { langVal.textContent = LANGS[i]; });
     p1.appendChild(langRow); p1.appendChild(divider());
+
+    var themeVal = txt('span', 'fc-sval', STR.sAmber);
+    var themeRow = sRow(I.bug, STR.sTheme, valueTrail(themeVal), function () { toggleTheme(); });
+    var toggleTheme = dropdown(themeRow, PALETTES, function (i) { themeVal.textContent = PALETTES[i]; });
+    p1.appendChild(themeRow); p1.appendChild(divider());
+
+    var animSw = el('span', 'fc-switch fc-on');
+    animSw.appendChild(el('span', 'fc-switch-thumb'));
+    var animRow = sRow(I.history, STR.sLayoutAnimation, animSw, function () {
+      var on = !animSw.classList.contains('fc-on');
+      animSw.classList.toggle('fc-on', on);
+      animBtn.setAttribute('aria-checked', String(on));
+    });
+    var animBtn = animRow.firstChild;
+    animBtn.setAttribute('role', 'switch'); animBtn.setAttribute('aria-checked', 'true');
+    p1.appendChild(animRow); p1.appendChild(divider());
 
     var sw = el('span', 'fc-switch fc-on');
     sw.setAttribute('aria-hidden', 'true');
