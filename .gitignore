@@ -102,3 +102,6 @@ scripts
 
 # Personal Claude Code overrides (project-shared skills in .claude/skills/ ARE committed)
 .claude/settings.local.json
+
+# Local design scratch. Never commit.
+docs/mockups/
