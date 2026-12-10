@@ -7,12 +7,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.freqcast.data.RadioStation
+import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.theme.FreqcastTheme
 import com.freqcast.ui.theme.Spacing
+import com.freqcast.ui.theme.ThemeMode
+import com.freqcast.ui.theme.ThemePaletteId
+import com.freqcast.ui.theme.ThemePreferences
 import com.freqcast.ui.theme.background_gradient_start
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +41,15 @@ class StationItemScreenshotTest {
         RoborazziOptions(
             compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f),
         )
+
+    @Before
+    fun pinAmberTheme() {
+        SettingsStore(ApplicationProvider.getApplicationContext()).apply {
+            themePaletteKey = ThemePaletteId.Amber.storageKey
+            themeModeKey = ThemeMode.Dark.storageKey
+        }
+        ThemePreferences.resetForTests()
+    }
 
     private val station =
         RadioStation(

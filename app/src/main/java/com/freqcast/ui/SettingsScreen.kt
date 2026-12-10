@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,17 +24,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material3.Card
@@ -47,7 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -72,10 +75,13 @@ import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
 import com.freqcast.ui.theme.FreqcastTheme
 import com.freqcast.ui.theme.Spacing
+import com.freqcast.ui.theme.ThemePaletteId
+import com.freqcast.ui.theme.ThemePalettes
 import com.freqcast.ui.theme.card_border
 import com.freqcast.ui.theme.card_surface
 import com.freqcast.ui.theme.card_surface_active
 import com.freqcast.ui.theme.freqcastGradientBackground
+import com.freqcast.ui.theme.freqcastSwitchColors
 import com.freqcast.ui.theme.glass_accent
 import com.freqcast.ui.theme.text_hint
 import com.freqcast.ui.theme.text_primary
@@ -83,6 +89,7 @@ import com.freqcast.util.BatteryOptimization
 import com.freqcast.util.FeedbackLinks
 import com.freqcast.util.InstallSource
 import com.freqcast.util.StationShare
+import com.freqcast.widget.refreshRadioWidget
 import kotlinx.coroutines.launch
 
 /** Selectable app display languages, keyed by BCP-47 tag; `null` follows the system locale. */
@@ -150,6 +157,7 @@ fun SettingsScreen(
             mutableStateOf(languageOptions.find { it.tag == currentLanguageTag } ?: languageOptions.first())
         }
     var languageMenuOpen by remember { mutableStateOf(false) }
+    var themeMenuOpen by remember { mutableStateOf(false) }
     var batteryOptimizationIgnored by
         remember { mutableStateOf(BatteryOptimization.isIgnoringBatteryOptimizations(context)) }
     val batteryOptimizationLauncher =
@@ -245,22 +253,61 @@ fun SettingsScreen(
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = glass_accent)
                         },
                     )
-                    DropdownMenu(expanded = languageMenuOpen, onDismissRequest = { languageMenuOpen = false }) {
-                        languageOptions.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.displayName) },
-                                onClick = {
-                                    selectedLanguage = option
-                                    languageMenuOpen = false
-                                    AppCompatDelegate.setApplicationLocales(
-                                        if (option.tag == null) {
-                                            LocaleListCompat.getEmptyLocaleList()
-                                        } else {
-                                            LocaleListCompat.forLanguageTags(option.tag)
-                                        },
-                                    )
-                                },
+                    Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                        DropdownMenu(expanded = languageMenuOpen, onDismissRequest = { languageMenuOpen = false }) {
+                            languageOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.displayName) },
+                                    onClick = {
+                                        selectedLanguage = option
+                                        languageMenuOpen = false
+                                        AppCompatDelegate.setApplicationLocales(
+                                            if (option.tag == null) {
+                                                LocaleListCompat.getEmptyLocaleList()
+                                            } else {
+                                                LocaleListCompat.forLanguageTags(option.tag)
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                RowDivider()
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = Icons.Filled.Palette,
+                        title = stringResource(R.string.settings_theme),
+                        onClick = { themeMenuOpen = true },
+                        trailing = {
+                            ThemeSwatch(uiState.themePalette)
+                            Text(
+                                stringResource(uiState.themePalette.labelRes),
+                                color = glass_accent,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = glass_accent)
+                        },
+                    )
+                    Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                        DropdownMenu(expanded = themeMenuOpen, onDismissRequest = { themeMenuOpen = false }) {
+                            ThemePaletteId.entries.forEach { id ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(id.labelRes)) },
+                                    leadingIcon = { ThemeSwatch(id) },
+                                    trailingIcon = {
+                                        if (id == uiState.themePalette) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = glass_accent)
+                                        }
+                                    },
+                                    onClick = {
+                                        themeMenuOpen = false
+                                        viewModel.setThemePalette(id)
+                                        refreshRadioWidget(context)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -272,14 +319,7 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.warnOnMeteredConnection,
                             onCheckedChange = { viewModel.setWarnOnMeteredConnection(it) },
-                            colors =
-                                SwitchDefaults.colors(
-                                    checkedThumbColor = text_primary,
-                                    checkedTrackColor = glass_accent,
-                                    uncheckedThumbColor = text_hint,
-                                    uncheckedTrackColor = card_surface,
-                                    uncheckedBorderColor = card_border,
-                                ),
+                            colors = freqcastSwitchColors(),
                         )
                     },
                 )
@@ -301,23 +341,25 @@ fun SettingsScreen(
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = glass_accent)
                         },
                     )
-                    DropdownMenu(expanded = bufferSizeMenuOpen, onDismissRequest = { bufferSizeMenuOpen = false }) {
-                        TimeshiftBufferSize.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            R.string.settings_timeshift_buffer_size_value,
-                                            option.mb,
-                                            option.approxMinutes,
-                                        ),
-                                    )
-                                },
-                                onClick = {
-                                    viewModel.setTimeshiftBufferSizeMb(option.mb)
-                                    bufferSizeMenuOpen = false
-                                },
-                            )
+                    Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+                        DropdownMenu(expanded = bufferSizeMenuOpen, onDismissRequest = { bufferSizeMenuOpen = false }) {
+                            TimeshiftBufferSize.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                R.string.settings_timeshift_buffer_size_value,
+                                                option.mb,
+                                                option.approxMinutes,
+                                            ),
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setTimeshiftBufferSizeMb(option.mb)
+                                        bufferSizeMenuOpen = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -421,6 +463,18 @@ private fun AppVersionFooter(uiState: SettingsUiState) {
             UpdateStatus.UNKNOWN -> {}
         }
     }
+}
+
+@Composable
+private fun ThemeSwatch(id: ThemePaletteId) {
+    Box(
+        modifier =
+            Modifier
+                .size(Spacing.md)
+                .clip(CircleShape)
+                .background(ThemePalettes.get(id).dark.gradientEnd)
+                .border(width = 1.dp, color = card_border, shape = CircleShape),
+    )
 }
 
 @Composable

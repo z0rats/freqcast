@@ -149,6 +149,13 @@
     <string name="settings_timeshift_buffer_size_short">%1$d МБ</string>
     <string name="settings_language">Язык</string>
     <string name="settings_language_system_default">Как в системе</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_amber">Янтарь</string>
+    <string name="settings_theme_night">Ночь</string>
+    <string name="settings_theme_sea">Море</string>
+    <string name="settings_theme_pine">Хвоя</string>
+    <string name="settings_theme_violet">Фиолет</string>
+    <string name="settings_theme_rose">Роза</string>
     <string name="settings_version">Версия %1$s</string>
     <string name="settings_update_available">Доступно обновление</string>
     <string name="settings_up_to_date">Установлена последняя версия</string>

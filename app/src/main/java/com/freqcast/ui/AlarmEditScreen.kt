@@ -32,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -59,9 +58,9 @@ import com.freqcast.data.AlarmRepository
 import com.freqcast.data.RadioStationRepository
 import com.freqcast.ui.theme.FreqcastTheme
 import com.freqcast.ui.theme.Spacing
-import com.freqcast.ui.theme.card_border
 import com.freqcast.ui.theme.card_surface
 import com.freqcast.ui.theme.freqcastGradientBackground
+import com.freqcast.ui.theme.freqcastSwitchColors
 import com.freqcast.ui.theme.glass_accent
 import com.freqcast.ui.theme.text_hint
 import com.freqcast.ui.theme.text_primary
@@ -204,14 +203,7 @@ fun AlarmEditScreen(
                         checked = uiState.enabled,
                         onCheckedChange = viewModel::onEnabledChange,
                         enabled = uiState.stations.isNotEmpty(),
-                        colors =
-                            SwitchDefaults.colors(
-                                checkedThumbColor = text_primary,
-                                checkedTrackColor = glass_accent,
-                                uncheckedThumbColor = text_hint,
-                                uncheckedTrackColor = card_surface,
-                                uncheckedBorderColor = card_border,
-                            ),
+                        colors = freqcastSwitchColors(),
                     )
                 }
             }

@@ -18,5 +18,6 @@ Features:
 - Import/export station lists (JSON, OPML, M3U, PLS)
 - Tablet and foldable layouts
 - Localized into English, Russian, Spanish and Simplified Chinese
+- Dark theme with a choice of accent: amber, night, sea, pine, violet or rose
 
 Freqcast is fully local, requires no account, shows no ads, and doesn't depend on a proprietary station catalog. It works with standard HTTP/HTTPS streams and HLS.

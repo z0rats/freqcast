@@ -45,6 +45,21 @@ class SettingsStore(
         get() = prefs.getBoolean(KEY_STATION_LIST_IS_GRID, false)
         set(value) = prefs.edit().putBoolean(KEY_STATION_LIST_IS_GRID, value).apply()
 
+    /**
+     * [com.freqcast.ui.theme.ThemeMode.storageKey]. Unknown values are read back as `dark`
+     * by [com.freqcast.ui.theme.ThemeMode.fromStorage]. The settings UI writes `dark` only.
+     */
+    var themeModeKey: String
+        get() = prefs.getString(KEY_THEME_MODE, DEFAULT_THEME_MODE) ?: DEFAULT_THEME_MODE
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
+    /**
+     * [com.freqcast.ui.theme.ThemePaletteId.storageKey]. Unknown values are read back as `amber`.
+     */
+    var themePaletteKey: String
+        get() = prefs.getString(KEY_THEME_PALETTE, DEFAULT_THEME_PALETTE) ?: DEFAULT_THEME_PALETTE
+        set(value) = prefs.edit().putString(KEY_THEME_PALETTE, value).apply()
+
     companion object {
         private const val PREFS_NAME = "settings"
         private const val KEY_WARN_ON_METERED = "warn_on_metered_connection"
@@ -52,6 +67,10 @@ class SettingsStore(
         private const val KEY_SEEDED_CURATED_PACK = "seeded_curated_pack"
         private const val KEY_SHOWN_SWIPE_HINT = "shown_swipe_hint"
         private const val KEY_STATION_LIST_IS_GRID = "station_list_is_grid"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_THEME_PALETTE = "theme_palette"
+        private const val DEFAULT_THEME_MODE = "dark"
+        private const val DEFAULT_THEME_PALETTE = "amber"
     }
 }
 

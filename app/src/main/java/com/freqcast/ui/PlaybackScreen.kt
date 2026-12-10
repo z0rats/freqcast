@@ -118,6 +118,7 @@ import com.freqcast.ui.theme.card_surface_active
 import com.freqcast.ui.theme.freqcastGradientBackground
 import com.freqcast.ui.theme.glass_accent
 import com.freqcast.ui.theme.isLandscape
+import com.freqcast.ui.theme.screen_scrim
 import com.freqcast.ui.theme.text_hint
 import com.freqcast.ui.theme.text_primary
 import com.freqcast.util.ClipExport
@@ -592,7 +593,7 @@ private fun HeroArtBand(
                         .align(Alignment.TopEnd)
                         .padding(14.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(screen_scrim)
                         .padding(horizontal = Spacing.sm, vertical = 4.dp),
             ) {
                 LiveTag(active = true)
@@ -846,7 +847,7 @@ private fun StationArt(
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(screen_scrim)
                         .padding(horizontal = Spacing.sm, vertical = 4.dp),
             ) {
                 LiveTag(active = true)

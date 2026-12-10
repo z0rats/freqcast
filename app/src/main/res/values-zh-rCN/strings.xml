@@ -149,6 +149,13 @@
     <string name="settings_timeshift_buffer_size_short">%1$d MB</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_system_default">跟随系统</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_theme_amber">琥珀</string>
+    <string name="settings_theme_night">夜色</string>
+    <string name="settings_theme_sea">海洋</string>
+    <string name="settings_theme_pine">松绿</string>
+    <string name="settings_theme_violet">紫罗兰</string>
+    <string name="settings_theme_rose">玫瑰</string>
     <string name="settings_version">版本 %1$s</string>
     <string name="settings_update_available">有可用更新</string>
     <string name="settings_up_to_date">已是最新版本</string>

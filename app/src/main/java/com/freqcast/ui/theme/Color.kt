@@ -1,53 +1,64 @@
 package com.freqcast.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
-// Material Design 3 Dark Theme Colors - warm amber/terracotta "retro radio" palette (+15% brightness)
-// (app is always-dark by design; there is no light variant)
-val md_theme_dark_primary = Color(0xFFFFB870)
-val md_theme_dark_onPrimary = Color(0xFF4A2800)
-val md_theme_dark_primaryContainer = Color(0xFF7B4811)
-val md_theme_dark_onPrimaryContainer = Color(0xFFFFDDB3)
+/**
+ * Role tokens for the current [FreqcastColors]. Call sites stay in composable code and
+ * follow [LocalFreqcastColors], so a palette change repaints without each screen knowing the id.
+ */
+val glass_accent: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.accent
 
-val md_theme_dark_secondary = Color(0xFFFFB4A0)
-val md_theme_dark_onSecondary = Color(0xFF5C1A0D)
-val md_theme_dark_secondaryContainer = Color(0xFF8C3521)
-val md_theme_dark_onSecondaryContainer = Color(0xFFFFDAD1)
+val card_surface: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.cardSurface
 
-val md_theme_dark_tertiary = Color(0xFFFFD772)
-val md_theme_dark_onTertiary = Color(0xFF3D2E00)
-val md_theme_dark_tertiaryContainer = Color(0xFF6A5200)
-val md_theme_dark_onTertiaryContainer = Color(0xFFFFE08C)
+val card_surface_active: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.cardSurfaceActive
 
-val md_theme_dark_error = Color(0xFFFFB4AB)
-val md_theme_dark_onError = Color(0xFF690005)
-val md_theme_dark_errorContainer = Color(0xFF93000A)
-val md_theme_dark_onErrorContainer = Color(0xFFFFDAD6)
+val card_border: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.cardBorder
 
-val md_theme_dark_surface = Color(0xFF241A15)
-val md_theme_dark_onSurface = Color(0xFFECE0D4)
-val md_theme_dark_surfaceVariant = Color(0xFF554637)
-val md_theme_dark_onSurfaceVariant = Color(0xFFD4C4B0)
+val text_primary: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.textPrimary
 
-// Glass Morphism Colors - warm-tinted translucent surfaces + amber accent (+15% brightness)
-val glass_primary = Color(0x80FFEDDD)
-val glass_secondary = Color(0x60FFEDDD)
-val glass_accent = Color(0xFFFFAF5F)
-val glass_dark = Color(0x90FFEDDD)
+val text_secondary: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.textSecondary
 
-// Dark card surface (always dark on gradient background, regardless of system theme)
-val card_surface = Color(0xE6291E17)
-val card_surface_active = Color(0xCC463124)
+val text_hint: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.textHint
 
-// Subtle 1dp rim highlight used on cards for a "glass edge" look
-val card_border = Color(0x26FFEDDD)
+val background_gradient_start: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.gradientStart
 
-// Text Colors
-val text_primary = Color(0xFFFFF6EC)
-val text_secondary = Color(0xE6FFF6EC)
-val text_hint = Color(0xB3FFDFBF)
+val background_gradient_mid: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.gradientMid
 
-// Background Gradient Colors - warm charcoal-to-amber "retro radio" gradient (+15% brightness)
-val background_gradient_start = Color(0xFF291E17)
-val background_gradient_mid = Color(0xFF463124)
-val background_gradient_end = Color(0xFF6A4629)
+val background_gradient_end: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.gradientEnd
+
+val screen_scrim: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFreqcastColors.current.scrim

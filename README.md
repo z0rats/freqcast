@@ -41,6 +41,7 @@ Freqcast lets you paste the station's website instead. It first checks Radio Bro
 - 🧩 Switch the library to a grid of icons: tap to play or stop, long-press to share, edit or delete
 - 📱 Tablet and foldable layouts
 - 🌐 Localized into English, Russian, Spanish and Simplified Chinese
+- 🎨 Dark theme with a choice of accent: amber, night, sea, pine, violet or rose
 
 ## Why Freqcast?
 

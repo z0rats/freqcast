@@ -12,6 +12,10 @@ import com.freqcast.data.UpdateChecker
 import com.freqcast.data.isNewerVersion
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
+import com.freqcast.ui.theme.ThemeMode
+import com.freqcast.ui.theme.ThemePaletteId
+import com.freqcast.ui.theme.ThemePreference
+import com.freqcast.ui.theme.ThemePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +29,7 @@ data class SettingsUiState(
     val updateUrl: String? = null,
     val warnOnMeteredConnection: Boolean = false,
     val timeshiftBufferSizeMb: Int = TimeshiftBufferSize.DEFAULT_MB,
+    val themePalette: ThemePaletteId = ThemePaletteId.Amber,
 )
 
 class SettingsViewModel(
@@ -40,6 +45,7 @@ class SettingsViewModel(
                 currentVersion = currentVersion,
                 warnOnMeteredConnection = settingsStore.warnOnMeteredConnection,
                 timeshiftBufferSizeMb = settingsStore.timeshiftBufferSizeMb,
+                themePalette = ThemePaletteId.fromStorage(settingsStore.themePaletteKey),
             ),
         )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -54,6 +60,17 @@ class SettingsViewModel(
     fun setTimeshiftBufferSizeMb(value: Int) {
         settingsStore.timeshiftBufferSizeMb = value
         _uiState.value = _uiState.value.copy(timeshiftBufferSizeMb = value)
+    }
+
+    fun setThemePalette(value: ThemePaletteId) {
+        settingsStore.themePaletteKey = value.storageKey
+        ThemePreferences.publish(
+            ThemePreference(
+                mode = ThemeMode.fromStorage(settingsStore.themeModeKey),
+                palette = value,
+            ),
+        )
+        _uiState.value = _uiState.value.copy(themePalette = value)
     }
 
     init {

@@ -149,6 +149,13 @@
     <string name="settings_timeshift_buffer_size_short">%1$d MB</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_language_system_default">Predeterminado del sistema</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_amber">Ámbar</string>
+    <string name="settings_theme_night">Noche</string>
+    <string name="settings_theme_sea">Mar</string>
+    <string name="settings_theme_pine">Pino</string>
+    <string name="settings_theme_violet">Violeta</string>
+    <string name="settings_theme_rose">Rosa</string>
     <string name="settings_version">Versión %1$s</string>
     <string name="settings_update_available">Actualización disponible</string>
     <string name="settings_up_to_date">Ya tienes la última versión</string>

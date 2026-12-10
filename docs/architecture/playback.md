@@ -46,7 +46,7 @@ notification skip ──switchToAdjacentStation──┴────────
 
 ## Home screen widget
 
-- `widget/RadioWidget.kt`: Glance `GlanceAppWidget` (`widget/RadioWidgetReceiver.kt` + `res/xml/radio_widget_info.xml`; `android:initialLayout` is a required-but-unused placeholder). Shows last-played/current station + play-pause + skip, dark palette from `ui/theme/Color.kt`.
+- `widget/RadioWidget.kt`: Glance `GlanceAppWidget` (`widget/RadioWidgetReceiver.kt` + `res/xml/radio_widget_info.xml`; `android:initialLayout` is a required-but-unused placeholder). Shows last-played/current station + play-pause + skip. Background, title and status use the resolved palette (`gradientStart`, `textPrimary`, `textHint`); a palette change in Settings calls `updateAll` (ADR-0066).
 - Own state store, written on every `refreshSnapshot()` — ADR-0029.
 - Buttons are `ActionCallback`s in `widget/WidgetActions.kt`: `TogglePlaybackAction` stops via `PlaybackCommands.stop` (an `ActionCallback` isn't a bound instance) or resumes; `NextStationAction`/`PreviousStationAction` use pure `util/StationNavigator.kt`, wrapping at both ends. `ActionCallback` needs a no-arg constructor, so each resolves `RadioStationRepository.create(context)` itself (ADR-0001).
 - Testing: `RadioWidgetTest` uses `runGlanceAppWidgetUnitTest` against `internal` `RadioWidgetContent` (node-tree assertions). `WidgetActionsTest` calls `onAction()` directly, asserting via `shadowOf(application).nextStartedService`. Both, and `RadioPlaybackServiceAutoTest`'s next/prev test, hit the real `AppDatabase.getDatabase()` singleton — each sticks to a single `@Test` method and clears rows before seeding.

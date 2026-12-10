@@ -32,8 +32,8 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 ## Theming & dimens
 
 - `ui/theme/Dimens.kt`: `Spacing` (4/8/16/24dp — use only where a value already matches exactly) and `AppShapes` (`extraSmall`=8dp icon controls, `medium`=16dp buttons/fields/chips, `large`=24dp primary cards, `extraLarge`=40dp pill mini-player cards), wired into `MaterialTheme(shapes = AppShapes)`. Reference `MaterialTheme.shapes.large`/`Spacing.md`, not new `RoundedCornerShape(Ndp)`/raw `.dp` literals.
-- `FreqcastTheme` is always dark: no system-theme following, no light `ColorScheme`, no `dynamicColor`. Default Material components without explicit `colors` are only correct on dark — don't reintroduce `isSystemInDarkTheme()`.
-- Every `Switch` uses the one shared `SwitchDefaults.colors(...)` — Material3's default checked track (`md_theme_dark_primary`) is nearly `glass_accent`, hiding the thumb.
+- Theme colors come from `resolveTheme(preference, systemIsDark)` (`ThemePalettes`, ADR-0066) into `LocalFreqcastColors`. Screens read the composable tokens (`glass_accent`, `card_surface`, `screen_scrim`, …). v1 has six dark palettes (`amber` default, `night`, `sea`, `pine`, `violet`, `rose`); each palette's `light` column is null, and a light or system request falls back to that dark column. `SettingsStore.themeModeKey` / `themePaletteKey` hold the choice; the settings UI writes `dark` only. `isNightMode` (the same `UI_MODE_NIGHT_YES` bit as `isSystemInDarkTheme()`) is the only night-mode read, used by `FreqcastTheme` and the widget. Status-bar icon color is `FreqcastColors.appearanceLightSystemBars`.
+- Every `Switch` uses `freqcastSwitchColors()` — Material3's default checked track (`primary`) sits too close to `glass_accent`, hiding the thumb.
 - A rounded `shape` + `.clickable()`/ripple: clip before the click handler, or ripple paints the rectangular bounds past the corners. Prefer `Card(onClick = ..., border = ...)`; for plain `Box`/`Row`, `.clip(shape).clickable(...)`.
 
 ## Orientation & window size

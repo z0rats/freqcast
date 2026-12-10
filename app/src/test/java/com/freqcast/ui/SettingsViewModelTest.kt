@@ -7,6 +7,9 @@ import com.freqcast.data.RadioStationRepository
 import com.freqcast.data.UpdateChecker
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
+import com.freqcast.ui.theme.ThemeMode
+import com.freqcast.ui.theme.ThemePaletteId
+import com.freqcast.ui.theme.ThemePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -57,6 +60,11 @@ class SettingsViewModelTest {
         database.close()
         server.shutdown()
         Dispatchers.resetMain()
+        SettingsStore(RuntimeEnvironment.getApplication()).apply {
+            themePaletteKey = ThemePaletteId.Amber.storageKey
+            themeModeKey = ThemeMode.Dark.storageKey
+        }
+        ThemePreferences.resetForTests()
     }
 
     private fun createViewModel(
@@ -158,6 +166,18 @@ class SettingsViewModelTest {
             assertEquals(true, viewModel.uiState.value.warnOnMeteredConnection)
             val persisted = SettingsStore(RuntimeEnvironment.getApplication())
             assertEquals(true, persisted.warnOnMeteredConnection)
+        }
+
+    @Test
+    fun `setThemePalette persists the id and publishes it`() =
+        runTest {
+            val viewModel = createViewModel(testScheduler)
+
+            viewModel.setThemePalette(ThemePaletteId.Rose)
+
+            assertEquals(ThemePaletteId.Rose, viewModel.uiState.value.themePalette)
+            assertEquals("rose", SettingsStore(RuntimeEnvironment.getApplication()).themePaletteKey)
+            assertEquals(ThemePaletteId.Rose, ThemePreferences.preference.value.palette)
         }
 
     @Test

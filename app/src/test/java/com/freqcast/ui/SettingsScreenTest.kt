@@ -30,6 +30,9 @@ import com.freqcast.testing.composeHostRuleChain
 import com.freqcast.testing.inMemoryDatabase
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
+import com.freqcast.ui.theme.ThemeMode
+import com.freqcast.ui.theme.ThemePaletteId
+import com.freqcast.ui.theme.ThemePreferences
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -82,6 +85,9 @@ class SettingsScreenTest {
         database.close()
         server.shutdown()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        settingsStore.themePaletteKey = ThemePaletteId.Amber.storageKey
+        settingsStore.themeModeKey = ThemeMode.Dark.storageKey
+        ThemePreferences.resetForTests()
     }
 
     private fun show(
@@ -113,6 +119,18 @@ class SettingsScreenTest {
     }
 
     private fun stationNames() = runBlocking { repository.getAllStations().map { it.name } }
+
+    @Test
+    fun `theme menu persists the picked palette`() {
+        show()
+        click(R.string.settings_theme)
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_theme_sea)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(ThemePaletteId.Sea.storageKey, settingsStore.themePaletteKey)
+        assertEquals(ThemePaletteId.Sea, ThemePreferences.preference.value.palette)
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_theme_sea)).assertExists()
+    }
 
     @Test
     fun `metered warning switch persists both ways`() {
