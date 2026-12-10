@@ -135,6 +135,28 @@ class TimeshiftControllerTest {
     }
 
     @Test
+    fun `seeking past the retained window clamps to its oldest point`() {
+        server.enqueue(
+            MockResponse()
+                .setBody(Buffer().write(ByteArray(20_000) { (it % 127).toByte() }))
+                .throttleBody(1024, 100, TimeUnit.MILLISECONDS),
+        )
+        controller.start(server.url("/stream").toString(), onError = {}, maxBufferBytes = 1024L)
+        val bufferFile = controller.currentBufferFile()!!
+        awaitTrue { bufferFile.length() == 1024L && bufferFile.readBytes()[0] != 0.toByte() }
+
+        val bufferedDurationMs = controller.bufferedDurationMs()
+        val factory = controller.seekToOffsetFromLive(Long.MAX_VALUE)
+
+        assertNotNull(factory)
+        assertFalse(controller.isAtLive())
+        val offsetFromLiveMs = controller.offsetFromLiveMs()
+        assertTrue(offsetFromLiveMs > 0L)
+        assertTrue(offsetFromLiveMs <= bufferedDurationMs)
+        assertTrue(bufferedDurationMs - offsetFromLiveMs <= 100L)
+    }
+
+    @Test
     fun `hasTimeshift is false before start and after stop`() {
         assertFalse(controller.hasTimeshift())
 

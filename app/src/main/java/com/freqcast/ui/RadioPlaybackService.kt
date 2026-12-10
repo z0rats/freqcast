@@ -503,7 +503,11 @@ class RadioPlaybackService : MediaLibraryService() {
                                     // Stream loaded successfully: give future failures a fresh retry budget.
                                     session.onPlaybackSucceeded()
                                 }
-                                refreshSnapshot()
+                                if (playbackState == Player.STATE_ENDED) {
+                                    onPlaybackEnded()
+                                } else {
+                                    refreshSnapshot()
+                                }
                             }
                         },
                     )
@@ -673,7 +677,7 @@ class RadioPlaybackService : MediaLibraryService() {
         val streamUrl = request.streamUrl
         val isHls = isHlsUrl(streamUrl, request.knownHls)
         Log.d(TAG, "applyPlayback: isHls=$isHls, url=${streamUrl.take(60)}, isRetry=$isRetry")
-        session.onPlaybackStarted(request, isRetry)
+        val attemptId = session.onPlaybackStarted(request, isRetry)
         playbackStateStore.save(request.stationName, streamUrl)
         timeshift.stop()
         registerNetworkCallback()
@@ -727,7 +731,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 timeshift.start(
                     streamUrl = streamUrl,
                     maxBufferBytes = SettingsStore(this).timeshiftBufferSizeMb * 1024L * 1024L,
-                    onError = { mainHandler.post { onTimeshiftError() } },
+                    onError = { error -> mainHandler.post { onTimeshiftError(error, attemptId) } },
                     onMetadata = { title ->
                         mainHandler.post {
                             updateMediaItemMetadataForTrack(title)
@@ -1052,6 +1056,11 @@ class RadioPlaybackService : MediaLibraryService() {
         }
     }
 
+    internal fun onPlaybackEnded() {
+        handleRetryDecision(session.onPlaybackEnded())
+        refreshSnapshot()
+    }
+
     /**
      * Only retries if [attemptId] is still current — a manual stop/switch or a network-triggered
      * retry in the meantime invalidates it ([PlaybackSession.attemptRetry] returns null). Replays
@@ -1064,13 +1073,19 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Reacts to a timeshift recorder I/O failure (see [TimeshiftController.start]'s `onError`):
-     * marks the connection error and leaves recovery to the network-restored callback, same as a
-     * player-level error would. Internal (not private), same test-seam reason as [handlePlayerError].
+     * Reacts to a timeshift recorder I/O failure. Retries with backoff immediately instead of
+     * waiting for Android to report a network transition, which may never happen for a station-only
+     * outage. [attemptId] rejects errors posted by a recorder superseded by a station switch.
      */
-    internal fun onTimeshiftError() {
-        session.onRecorderError()
+    internal fun onTimeshiftError(
+        error: Throwable? = null,
+        attemptId: Long? = null,
+    ) {
+        if (attemptId != null && session.attemptRetry(attemptId) == null) return
+        Log.w(TAG, "onTimeshiftError: ${error?.message ?: "unknown recorder error"}")
+        val decision = session.onRecorderError()
         timeshift.stop()
+        handleRetryDecision(decision)
         notificationManager?.invalidate()
         refreshSnapshot()
     }

@@ -90,25 +90,31 @@ class PlaybackSession(
 
     /** Decides how to react to a player error. */
     fun onPlaybackError(error: PlaybackException): RetryDecision {
-        if (!isRetryableNetworkError(error) || retryCount >= MAX_RETRY_COUNT) return giveUp()
-        retryCount++
-        isPendingRetry = true
-        return RetryDecision.RetryAfter(retryDelayMs(retryCount), currentAttemptId)
+        if (!isRetryableNetworkError(error)) return giveUp()
+        return scheduleRetry()
     }
 
     /**
-     * A recorder-level I/O failure with no [PlaybackException] to classify: marks the connection
-     * error and leaves recovery to the network-restored callback ([onNetworkAvailable]).
+     * A recorder-level I/O failure with no [PlaybackException] to classify. Schedule recovery
+     * directly; the Android network callback may never fire if the station server alone failed.
      */
-    fun onRecorderError() {
+    fun onRecorderError(): RetryDecision {
         connectionErrorAt = clock()
-        isPendingRetry = true
+        if (!isActive) return RetryDecision.NoAction
+        return scheduleRetry()
+    }
+
+    /** A live stream may end without a player error (for example, an upstream closes cleanly). */
+    fun onPlaybackEnded(): RetryDecision {
+        if (!isActive || isPendingRetry) return RetryDecision.NoAction
+        return scheduleRetry()
     }
 
     /** Decides how to react to the network coming back, given whether the player is currently idle. */
     fun onNetworkAvailable(isPlayerIdle: Boolean): RetryDecision {
         if (!isActive) return RetryDecision.NoAction
-        if (!isPendingRetry && !isPlayerIdle) return RetryDecision.NoAction
+        if (isPendingRetry) return RetryDecision.RetryNow(currentAttemptId)
+        if (!isPlayerIdle) return RetryDecision.NoAction
         if (retryCount >= MAX_RETRY_COUNT) return giveUp()
         retryCount++
         return RetryDecision.RetryNow(currentAttemptId)
@@ -135,6 +141,14 @@ class PlaybackSession(
         connectionErrorAt = clock()
         isConnectionBroken = true
         return RetryDecision.GiveUp
+    }
+
+    private fun scheduleRetry(): RetryDecision {
+        if (isPendingRetry) return RetryDecision.NoAction
+        if (retryCount >= MAX_RETRY_COUNT) return giveUp()
+        retryCount++
+        isPendingRetry = true
+        return RetryDecision.RetryAfter(retryDelayMs(retryCount), currentAttemptId)
     }
 
     companion object {

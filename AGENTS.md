@@ -34,7 +34,7 @@ Android app (Kotlin, Jetpack Compose) for playing internet radio streams (HTTP/H
 - **Edit path**: `RadioStation.withFormEdits()` copies form fields onto the loaded station; never rebuild a `RadioStation(...)` from scratch there — ADR-0004.
 - Delete is immediate + Snackbar Undo (`undoDelete()` → `restoreStation()`, same `id`/`sortOrder`) — ADR-0005.
 - Main-screen search falls back to an inline Radio Browser search when empty — ADR-0030.
-- Playback, Android Auto, widget: `docs/architecture/playback.md`. Icons, theming, layout, drag-to-reorder, accessibility: `docs/architecture/ui-layout.md`. Shortcuts and alarms: `docs/architecture/alarms-and-shortcuts.md`.
+- Progressive-stream timeshift uses a bounded ring buffer and recorder/EOF recovery is independent of connectivity callbacks — ADR-0068; playback, Android Auto, widget: `docs/architecture/playback.md`. Icons, theming, layout, drag-to-reorder, accessibility: `docs/architecture/ui-layout.md`. Shortcuts and alarms: `docs/architecture/alarms-and-shortcuts.md`.
 
 ## Localization
 

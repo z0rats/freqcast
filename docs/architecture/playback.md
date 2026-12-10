@@ -21,6 +21,7 @@ notification skip ──switchToAdjacentStation──┴────────
 ## Service core
 
 - `playbackSnapshot: StateFlow<PlaybackSnapshot>` is the single source of truth for UI — screens, widget and notification collect it instead of polling. The service delegates to `playback/TimeshiftController` (buffer/seek for rewind-live; ADR-0017) and `playback/PlaybackStateStore`.
+- Progressive streams use a bounded circular timeshift file: recording continues at capacity, old audio is evicted, and each new source opens at the live edge. Recorder failures and unexpected stream ends retry with capped backoff even if connectivity did not change; HLS behind-live-window recovery seeks to the default live position — ADR-0068.
 - Process-death resume from `PlaybackStateStore`, only when the player is `STATE_IDLE` — ADR-0021. `onStartCommand` always calls `super` first (Media3 self-starts / media buttons); `onUpdateNotification` is a no-op so Media3 doesn't race `PlayerNotificationManager` — ADR-0056.
 - `PlaybackRequest` (`stationName`, `streamUrl`, `customIcon`, `knownHls`; `PlaybackRequest.of(station)` / `.of(name, url, lookedUpStation)`) is the one value `startPlayback()`/`applyPlayback()` take; all per-stream state is on the pure `playback/PlaybackSession` — ADR-0022.
 - Entry points and `PlayOrigin` click counting — ADR-0023. `radioBrowserUuid` and the `isHls` hint are resolved in `onStartCommand` via `repository.getStationByUrl()`, since `PlaybackCommands` only carries name/URL strings; Android Auto passes `station.isHls`/uuid straight from in-memory `cachedStations`.

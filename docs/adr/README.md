@@ -99,3 +99,4 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0065](0065-station-grid-beside-the-list.md) | The station library toggles between the list and an icon-and-name grid | ui / main screen |
 | [0066](0066-theme-palette-resolves-to-roles.md) | A stored palette id resolves to role colors; light themes are an empty column | ui / theme |
 | [0067](0067-list-grid-switch-is-a-crossfade.md) | The list/grid morph stays, and Settings can turn it off | ui / main screen |
+| [0068](0068-continuous-timeshift-ring-buffer.md) | Keep progressive radio playback continuous with a bounded ring buffer | playback |

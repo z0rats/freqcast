@@ -75,16 +75,33 @@ class StreamRecorderTest {
     }
 
     @Test
-    fun `recording stops once maxSizeBytes is reached`() {
-        val body = "a".repeat(50_000)
-        server.enqueue(MockResponse().setBody(body))
+    fun `recording retains only the newest bytes after maxSizeBytes is exceeded`() {
+        val body = ByteArray(50_000) { (it % 127).toByte() }
+        server.enqueue(MockResponse().setBody(Buffer().write(body)))
         val recorder = StreamRecorder(server.url("/stream").toString(), outputFile, maxSizeBytes = 10_000L)
 
         recorder.start()
         awaitTrue { !recorder.isRecording() }
 
         assertEquals(10_000L, outputFile.length())
-        assertEquals(10_000L, recorder.getCurrentLength())
+        assertEquals(body.size.toLong(), recorder.getCurrentLength())
+        assertArrayEquals(body.takeLast(10_000).toByteArray(), outputFile.readBytes())
+    }
+
+    @Test
+    fun `recording continues after the rolling buffer reaches capacity`() {
+        val body = ByteArray(100_000) { (it % 127).toByte() }
+        server.enqueue(MockResponse().setBody(Buffer().write(body)).throttleBody(1024, 100, TimeUnit.MILLISECONDS))
+        val recorder = StreamRecorder(server.url("/stream").toString(), outputFile, maxSizeBytes = 1024L)
+
+        recorder.start()
+        awaitTrue { recorder.getCurrentLength() > 2_048L }
+
+        assertTrue(recorder.isRecording())
+        assertEquals(1_024L, outputFile.length())
+
+        recorder.stop()
+        awaitTrue { !recorder.isRecording() }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.freqcast.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.util.concurrent.TimeUnit
 
 /**
  * Covers [PlaybackSnapshot.connectionErrorAt] - the single signal [PlaybackScreen]/[MainScreen]
@@ -76,26 +78,23 @@ class RadioPlaybackServiceConnectionErrorTest {
     }
 
     @Test
-    fun `handlePlayerError sets connectionErrorAt once retries are exhausted, and changes on the next exhaustion`() {
+    fun `nonretryable player errors set connectionErrorAt and update it`() {
         val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
         this.service = service
 
-        // 5 retryable errors back off; the 6th exceeds the retry budget and gives up.
-        repeat(5) { service.handlePlayerError(playbackException(2000)) }
-        service.handlePlayerError(playbackException(2000))
+        service.handlePlayerError(playbackException(1999))
         val first = service.playbackSnapshot.value.connectionErrorAt
         assertNotNull(first)
 
         Thread.sleep(2)
-        repeat(5) { service.handlePlayerError(playbackException(2000)) }
-        service.handlePlayerError(playbackException(2000))
+        service.handlePlayerError(playbackException(1999))
         val second = service.playbackSnapshot.value.connectionErrorAt
         assertNotNull(second)
         assertNotEquals(first, second)
     }
 
     @Test
-    fun `network-restore retry exhaustion sets connectionErrorAt and changes on the next exhaustion`() {
+    fun `terminal playback error sets connectionErrorAt and changes on a later error`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dao = AppDatabase.getDatabase(context).radioStationDao()
         val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
@@ -110,18 +109,14 @@ class RadioPlaybackServiceConnectionErrorTest {
             )
             service.loadBrowsableStations()
         }
-        markNetworkAvailable(context)
-
         service.playFromBrowseTree("https://example.com/test.m3u8")
-        repeat(5) { service.handlePlayerError(playbackException(2000)) }
-        service.tryResumePlaybackAfterNetworkRestored()
+        service.handlePlayerError(playbackException(1999))
         val first = service.playbackSnapshot.value.connectionErrorAt
         assertNotNull(first)
 
         Thread.sleep(2)
         service.playFromBrowseTree("https://example.com/test.m3u8")
-        repeat(5) { service.handlePlayerError(playbackException(2000)) }
-        service.tryResumePlaybackAfterNetworkRestored()
+        service.handlePlayerError(playbackException(1999))
         val second = service.playbackSnapshot.value.connectionErrorAt
         assertNotNull(second)
         assertNotEquals(first, second)
@@ -196,6 +191,79 @@ class RadioPlaybackServiceConnectionErrorTest {
         assertEquals(connectionErrorBefore, service.playbackSnapshot.value.connectionErrorAt)
     }
 
+    @Test
+    fun `timeshift recorder error retries without waiting for a network callback`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = AppDatabase.getDatabase(context).radioStationDao()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+
+        runBlocking {
+            dao.getAllStations().forEach { dao.deleteStation(it.id) }
+            dao.insertStation(
+                RadioStation(name = "Test FM", streamUrl = "https://example.com/test.m3u8", sortOrder = 0),
+            )
+            service.loadBrowsableStations()
+        }
+        service.playFromBrowseTree("https://example.com/test.m3u8")
+        service.onTimeshiftError(IllegalStateException("simulated recorder failure"))
+        val notificationBeforeRetry = shadowOf(service).lastForegroundNotification
+
+        assertTrue(service.playbackSnapshot.value.isRetryPending)
+        shadowOf(Looper.getMainLooper()).idleFor(2_000L, TimeUnit.MILLISECONDS)
+
+        assertNotSame(notificationBeforeRetry, shadowOf(service).lastForegroundNotification)
+        assertFalse(service.playbackSnapshot.value.isRetryPending)
+    }
+
+    @Test
+    fun `unexpected playback end schedules a retry`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = AppDatabase.getDatabase(context).radioStationDao()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+
+        runBlocking {
+            dao.getAllStations().forEach { dao.deleteStation(it.id) }
+            dao.insertStation(
+                RadioStation(name = "Test FM", streamUrl = "https://example.com/test.m3u8", sortOrder = 0),
+            )
+            service.loadBrowsableStations()
+        }
+        service.playFromBrowseTree("https://example.com/test.m3u8")
+
+        service.onPlaybackEnded()
+
+        assertTrue(service.playbackSnapshot.value.isRetryPending)
+        assertFalse(service.playbackSnapshot.value.isConnectionBroken)
+    }
+
+    @Test
+    fun `behind live window error resumes HLS playback without marking connection broken`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = AppDatabase.getDatabase(context).radioStationDao()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+
+        runBlocking {
+            dao.getAllStations().forEach { dao.deleteStation(it.id) }
+            dao.insertStation(
+                RadioStation(name = "Test FM", streamUrl = "https://example.com/test.m3u8", sortOrder = 0),
+            )
+            service.loadBrowsableStations()
+        }
+        service.playFromBrowseTree("https://example.com/test.m3u8")
+        val player = service.getPlayer()!!
+        player.pause()
+
+        service.handlePlayerError(playbackException(PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW))
+
+        assertTrue(player.playWhenReady)
+        assertFalse(service.playbackSnapshot.value.isConnectionBroken)
+        assertFalse(service.playbackSnapshot.value.isRetryPending)
+        assertNull(service.playbackSnapshot.value.connectionErrorAt)
+    }
+
     /**
      * Covers [PlaybackSnapshot.isConnectionBroken]'s lifecycle, driving
      * [com.freqcast.ui.components.PlaybackStatus.ERROR] in the UI - unlike
@@ -219,9 +287,7 @@ class RadioPlaybackServiceConnectionErrorTest {
         service.playFromBrowseTree("https://example.com/test.m3u8")
         assertFalse(service.playbackSnapshot.value.isConnectionBroken)
 
-        // 5 retryable errors back off; the 6th exceeds the retry budget and gives up.
-        repeat(5) { service.handlePlayerError(playbackException(2000)) }
-        service.handlePlayerError(playbackException(2000))
+        service.handlePlayerError(playbackException(1999))
         assertTrue(service.playbackSnapshot.value.isConnectionBroken)
 
         // A fresh attempt at the same station clears the stale error state.

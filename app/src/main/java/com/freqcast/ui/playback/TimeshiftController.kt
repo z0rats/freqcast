@@ -48,7 +48,7 @@ class TimeshiftController(
         lastPositionMs = 0L
         lastPositionAnchorMs = System.currentTimeMillis()
         newRecorder.start(onError, onMetadata)
-        return dataSourceFactory(newRecorder, file)
+        return dataSourceFactory(newRecorder)
     }
 
     fun stop() {
@@ -62,18 +62,25 @@ class TimeshiftController(
 
     private fun currentAbsolutePositionMs(): Long = lastPositionMs + (System.currentTimeMillis() - lastPositionAnchorMs)
 
-    /** Total duration currently held in the buffer (ms since recording started), or 0 if not recording. */
+    /** Duration of audio currently retained in the rolling buffer, or 0 if not recording. */
     fun bufferedDurationMs(): Long {
         val rec = recorder ?: return 0L
-        val startMs = rec.getStartTimeMs()
-        if (startMs <= 0L) return 0L
-        return (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+        val now = System.currentTimeMillis()
+        return (
+            elapsedAtBytePosition(rec.getCurrentLength(), rec, now) -
+                elapsedAtBytePosition(rec.getOldestBytePosition(), rec, now)
+        ).coerceAtLeast(0L)
     }
 
     /** How far behind the live edge playback currently sits, in ms. 0 when at live. */
     fun offsetFromLiveMs(): Long {
-        val buffered = bufferedDurationMs()
-        return (buffered - currentAbsolutePositionMs()).coerceIn(0L, buffered)
+        val rec = recorder ?: return 0L
+        if (atLiveEdge) return 0L
+        val now = System.currentTimeMillis()
+        val livePositionMs = elapsedAtBytePosition(rec.getCurrentLength(), rec, now)
+        val oldestPositionMs = elapsedAtBytePosition(rec.getOldestBytePosition(), rec, now)
+        val playbackPositionMs = maxOf(currentAbsolutePositionMs(), oldestPositionMs)
+        return (livePositionMs - playbackPositionMs).coerceIn(0L, livePositionMs - oldestPositionMs)
     }
 
     /** Returns a data source factory positioned [ms] further behind live than the current position, or null if not recording. */
@@ -85,26 +92,32 @@ class TimeshiftController(
     /** Returns a data source factory positioned [offsetMs] behind the live edge, or null if not recording. */
     fun seekToOffsetFromLive(offsetMs: Long): DataSource.Factory? {
         val rec = recorder ?: return null
-        val file = bufferFile ?: return null
+        if (bufferFile == null) return null
         val now = System.currentTimeMillis()
         val clampedOffsetMs = offsetMs.coerceAtLeast(0L)
-        val targetMs = (bufferedDurationMs() - clampedOffsetMs).coerceAtLeast(0L)
+        val livePositionMs = elapsedAtBytePosition(rec.getCurrentLength(), rec, now)
+        val oldestPositionMs = elapsedAtBytePosition(rec.getOldestBytePosition(), rec, now)
+        val targetMs = (livePositionMs - clampedOffsetMs).coerceAtLeast(oldestPositionMs)
 
         // ExoPlayer often ignores seekTo(ms) for live-style progressive source (C.LENGTH_UNSET).
         // Seek by reopening source at byte offset corresponding to targetMs.
-        val targetBytes = bytesForDuration(targetMs, rec, now)
+        val targetBytes =
+            bytesForDuration(
+                targetMs,
+                rec,
+                now,
+            ).coerceIn(rec.getOldestBytePosition(), rec.getCurrentLength())
 
         lastPositionMs = targetMs
         lastPositionAnchorMs = now
         atLiveEdge = clampedOffsetMs == 0L
-        val isLive = atLiveEdge
 
-        return LiveFileDataSource.Factory(
-            file = file,
-            currentLengthSupplier = { rec.getCurrentLength() },
-            // Live stays pinned to the growing file end; a specific offset uses the byte position
-            // computed above so it doesn't drift forward as more data is recorded.
-            startPositionOverride = { if (isLive) rec.getCurrentLength() else targetBytes },
+        val isLive = atLiveEdge
+        return dataSourceFactory(
+            rec,
+            startPositionOverride = {
+                if (isLive) rec.getCurrentLength() else targetBytes
+            },
         )
     }
 
@@ -120,7 +133,10 @@ class TimeshiftController(
      */
     fun currentTrackTitle(): String? {
         val rec = recorder ?: return null
-        return if (atLiveEdge) rec.getCurrentTrackTitle() else rec.getTrackTitleAt(currentAbsolutePositionMs())
+        if (atLiveEdge) return rec.getCurrentTrackTitle()
+        val now = System.currentTimeMillis()
+        val oldestPositionMs = elapsedAtBytePosition(rec.getOldestBytePosition(), rec, now)
+        return rec.getTrackTitleAt(maxOf(currentAbsolutePositionMs(), oldestPositionMs))
     }
 
     /** MP3/AAC or null (unknown, or a container out of clip-export's scope) - see [StreamRecorder.getClipFormat]. */
@@ -156,32 +172,21 @@ class TimeshiftController(
                 return
             }
 
-        // Same byte-range math as seekToOffsetFromLive(): the buffer isn't a rolling window (see
-        // StreamRecorder.recordStream), so a clip request longer than what's actually buffered is
-        // clamped to endByte via startByte's coerceAtLeast(0L) below.
         val now = System.currentTimeMillis()
         val endByte = rec.getCurrentLength()
         val clipBytes = bytesForDuration(durationMs, rec, now)
-        val startByte = (endByte - clipBytes).coerceAtLeast(0L)
+        val startByte = (endByte - clipBytes).coerceAtLeast(rec.getOldestBytePosition())
 
         exportScope.launch {
             val success =
                 try {
-                    input.use { inStream ->
-                        inStream.channel.position(startByte)
-                        FileOutputStream(destination).use { out ->
-                            val buffer = ByteArray(8192)
-                            var remaining = endByte - startByte
-                            while (remaining > 0) {
-                                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-                                val read = inStream.read(buffer, 0, toRead)
-                                if (read <= 0) break
-                                out.write(buffer, 0, read)
-                                remaining -= read
+                    val bytesCopied =
+                        input.use { inStream ->
+                            FileOutputStream(destination).use { out ->
+                                rec.rollingBuffer.copyRangeTo(inStream, out, startByte, endByte)
                             }
                         }
-                    }
-                    true
+                    bytesCopied > 0L
                 } catch (e: IOException) {
                     false
                 }
@@ -197,17 +202,31 @@ class TimeshiftController(
     ): Long {
         val bytesTotal = rec.getCurrentLength()
         val elapsedMs = (now - rec.getStartTimeMs()).coerceAtLeast(1L)
-        val bytesPerMs = if (bytesTotal > 0) bytesTotal / elapsedMs else 0L
-        return if (bytesPerMs > 0) (ms * bytesPerMs).coerceIn(0L, bytesTotal) else 0L
+        return if (bytesTotal > 0) {
+            ((ms.toDouble() * bytesTotal) / elapsedMs).toLong().coerceIn(0L, bytesTotal)
+        } else {
+            0L
+        }
+    }
+
+    private fun elapsedAtBytePosition(
+        bytePosition: Long,
+        rec: StreamRecorder,
+        now: Long,
+    ): Long {
+        val totalBytes = rec.getCurrentLength()
+        if (totalBytes <= 0) return 0L
+        val elapsedMs = (now - rec.getStartTimeMs()).coerceAtLeast(0L)
+        return (bytePosition.toDouble() / totalBytes * elapsedMs).toLong()
     }
 
     private fun dataSourceFactory(
         rec: StreamRecorder,
-        file: File,
+        startPositionOverride: (() -> Long)? = { rec.getCurrentLength() },
     ): DataSource.Factory =
         LiveFileDataSource.Factory(
-            file = file,
-            currentLengthSupplier = { rec.getCurrentLength() },
+            buffer = rec.rollingBuffer,
+            startPositionOverride = startPositionOverride,
             isRecordingSupplier = { rec.isRecording() },
         )
 }

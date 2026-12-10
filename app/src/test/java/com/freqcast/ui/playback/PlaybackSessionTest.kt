@@ -33,7 +33,10 @@ class PlaybackSessionTest {
     ) = PlaybackRequest(stationName = "Test FM", streamUrl = url, customIcon = null, knownHls = knownHls)
 
     private fun exhaustRetries() {
-        repeat(5) { assertTrue(session.onPlaybackError(playbackException(2000)) is RetryDecision.RetryAfter) }
+        repeat(5) {
+            assertTrue(session.onPlaybackError(playbackException(2000)) is RetryDecision.RetryAfter)
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
     }
 
     @Test
@@ -71,7 +74,7 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun `onPlaybackError schedules increasing backoff for consecutive retryable errors`() {
+    fun `onPlaybackError schedules one retry per playback attempt`() {
         val attemptId = session.onPlaybackStarted(request())
 
         val first = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
@@ -82,6 +85,11 @@ class PlaybackSessionTest {
         assertNull(session.connectionErrorAt)
         assertFalse(session.isConnectionBroken)
 
+        assertEquals(RetryDecision.NoAction, session.onPlaybackError(playbackException(2000)))
+        assertEquals(RetryDecision.NoAction, session.onRecorderError())
+        assertTrue(session.isPendingRetry)
+
+        session.onPlaybackStarted(request(), isRetry = true)
         val second = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
         assertEquals(4_000L, second.delayMs)
     }
@@ -190,14 +198,23 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun `onRecorderError marks the connection error and a pending retry`() {
+    fun `onRecorderError schedules retry without waiting for network availability`() {
         session.onPlaybackStarted(request())
 
-        session.onRecorderError()
+        val decision = session.onRecorderError()
 
+        assertEquals(RetryDecision.RetryAfter(2_000L, 1L), decision)
         assertEquals(now, session.connectionErrorAt)
         assertTrue(session.isPendingRetry)
         assertFalse(session.isConnectionBroken)
+    }
+
+    @Test
+    fun `onPlaybackEnded schedules a retry and ignores duplicate end signals while pending`() {
+        val attemptId = session.onPlaybackStarted(request())
+
+        assertEquals(RetryDecision.RetryAfter(2_000L, attemptId), session.onPlaybackEnded())
+        assertEquals(RetryDecision.NoAction, session.onPlaybackEnded())
     }
 
     @Test
@@ -208,6 +225,8 @@ class PlaybackSessionTest {
         val decision = session.onNetworkAvailable(isPlayerIdle = false)
 
         assertEquals(RetryDecision.RetryNow(attemptId), decision)
+        session.onPlaybackStarted(request(), isRetry = true)
+        assertEquals(4_000L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
     }
 
     @Test

@@ -12,7 +12,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -28,8 +27,8 @@ enum class ClipFormat(
 
 /**
  * Records a stream URL to a file in the background. Used for timeshift (rewind) support.
- * Stops when [maxSizeBytes] is reached (defaults to ~30 MB = ~25–30 min at 128 kbps; see
- * [TimeshiftBufferSize] for the user-configurable presets).
+ * Keeps only the latest [maxSizeBytes] of audio while recording continues (defaults to ~30 MB;
+ * see [TimeshiftBufferSize] for the user-configurable presets).
  *
  * Also requests and parses in-band ICY metadata (the `StreamTitle=` blocks Shoutcast/Icecast
  * servers interleave with audio every `icy-metaint` bytes) so the current track title can be
@@ -41,6 +40,7 @@ class StreamRecorder(
     private val outputFile: File,
     private val maxSizeBytes: Long = TimeshiftBufferSize.DEFAULT_MB * 1024L * 1024L,
 ) {
+    internal val rollingBuffer = RollingBuffer(outputFile, maxSizeBytes)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client =
         OkHttpClient
@@ -49,7 +49,6 @@ class StreamRecorder(
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build()
 
-    private val bytesWritten = AtomicLong(0L)
     private val startTimeMs = AtomicLong(0L)
     private val recording = AtomicBoolean(false)
     private val stopping = AtomicBoolean(false)
@@ -87,7 +86,9 @@ class StreamRecorder(
     private val magicBytes = ByteArray(2)
     private var magicBytesFilled = 0
 
-    fun getCurrentLength(): Long = bytesWritten.get()
+    fun getCurrentLength(): Long = rollingBuffer.totalBytesWritten()
+
+    fun getOldestBytePosition(): Long = rollingBuffer.oldestBytePosition()
 
     fun getStartTimeMs(): Long = startTimeMs.get()
 
@@ -133,6 +134,7 @@ class StreamRecorder(
         job?.cancel()
         job = null
         recording.set(false)
+        rollingBuffer.close()
     }
 
     private fun recordStream(onError: (Throwable) -> Unit) {
@@ -160,18 +162,14 @@ class StreamRecorder(
                 icyMetaIntervalBytes = response.header("icy-metaint")?.toIntOrNull() ?: 0
                 audioBytesUntilMeta = icyMetaIntervalBytes
                 body.byteStream().use { input ->
-                    FileOutputStream(outputFile, false).use { output ->
-                        val buffer = ByteArray(8192)
-                        var total = 0L
-                        if (startTimeMs.get() == 0L) {
-                            startTimeMs.set(System.currentTimeMillis())
-                        }
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1 && total < maxSizeBytes) {
-                            total = writeAudioAndExtractMetadata(buffer, read, output, total)
-                            bytesWritten.set(total)
-                            if (total >= maxSizeBytes) break
-                        }
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    if (startTimeMs.get() == 0L) {
+                        startTimeMs.set(System.currentTimeMillis())
+                    }
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        total = writeAudioAndExtractMetadata(buffer, read, total)
                     }
                 }
             }
@@ -181,32 +179,29 @@ class StreamRecorder(
             }
         } finally {
             call = null
+            rollingBuffer.close()
         }
     }
 
     /**
-     * Splits [len] bytes of [buffer] into audio (written to [output], capped at [maxSizeBytes]
-     * total) and ICY metadata (parsed for the track title, never written). Returns the new
+     * Splits [len] bytes of [buffer] into audio (written to the rolling buffer) and ICY metadata
+     * (parsed for the track title, never written). Returns the new
      * running total of audio bytes written, starting from [startTotal].
      */
     private fun writeAudioAndExtractMetadata(
         buffer: ByteArray,
         len: Int,
-        output: FileOutputStream,
         startTotal: Long,
     ): Long {
         if (icyMetaIntervalBytes <= 0) {
-            val take = minOf(len.toLong(), maxSizeBytes - startTotal).toInt()
-            if (take > 0) {
-                sniffFormatIfNeeded(buffer, 0, take)
-                output.write(buffer, 0, take)
-            }
-            return startTotal + take
+            sniffFormatIfNeeded(buffer, 0, len)
+            rollingBuffer.append(buffer, 0, len)
+            return startTotal + len
         }
 
         var total = startTotal
         var pos = 0
-        while (pos < len && total < maxSizeBytes) {
+        while (pos < len) {
             if (metaBytesRemaining > 0) {
                 val take = minOf(metaBytesRemaining, len - pos)
                 metaBuffer.write(buffer, pos, take)
@@ -227,10 +222,10 @@ class StreamRecorder(
                 }
                 continue
             }
-            val audioTake = minOf(audioBytesUntilMeta, len - pos, (maxSizeBytes - total).toInt())
+            val audioTake = minOf(audioBytesUntilMeta, len - pos)
             if (audioTake <= 0) break
             sniffFormatIfNeeded(buffer, pos, audioTake)
-            output.write(buffer, pos, audioTake)
+            rollingBuffer.append(buffer, pos, audioTake)
             total += audioTake
             audioBytesUntilMeta -= audioTake
             pos += audioTake
