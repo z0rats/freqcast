@@ -1,6 +1,11 @@
 package com.freqcast.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,8 +69,10 @@ import com.freqcast.ui.theme.text_hint
 
 /**
  * List or grid of saved stations (ADR-0065). The header toggle lives in [StationViewToggle]; this
- * owns the layout swap and the grid's long-press menu. The swap is a short crossfade (ADR-0067).
+ * owns the layout swap and the grid's long-press menu. The swap is the shared-bounds morph unless
+ * [animateLayout] is off (ADR-0067).
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun StationBrowser(
     stations: List<RadioStation>,
@@ -75,6 +82,7 @@ internal fun StationBrowser(
     onSwipeHintConsumed: () -> Unit,
     actions: StationListActions,
     stationGrid: Boolean,
+    animateLayout: Boolean,
     onToggle: (RadioStation) -> Unit,
     onMove: (Int, Int) -> Unit,
     onDragStopped: () -> Unit,
@@ -85,34 +93,110 @@ internal fun StationBrowser(
     var actionStationId by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(stationGrid) { actionStationId = null }
 
-    AnimatedContent(
-        targetState = stationGrid,
-        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
-        label = "stationLayout",
-        modifier = modifier.fillMaxSize(),
-    ) { grid ->
-        if (grid) {
-            StationGrid(
-                stations = stations,
-                playbackState = playbackState,
-                actionStationId = actionStationId,
-                onActionStationId = { actionStationId = it },
-                onToggle = onToggle,
-                actions = actions,
-            )
-        } else {
-            StationLazyList(
-                stations = stations,
-                searchQuery = searchQuery,
-                playbackState = playbackState,
-                swipeHintStationId = swipeHintStationId,
-                onSwipeHintConsumed = onSwipeHintConsumed,
-                onToggle = onToggle,
-                actions = actions,
-                onMove = onMove,
-                onDragStopped = onDragStopped,
-            )
+    if (animateLayout) {
+        SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
+            val sharedTransitionScope = this
+            AnimatedContent(
+                targetState = stationGrid,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                label = "stationLayout",
+                modifier = Modifier.fillMaxSize(),
+            ) { grid ->
+                StationLayouts(
+                    grid = grid,
+                    stations = stations,
+                    searchQuery = searchQuery,
+                    playbackState = playbackState,
+                    swipeHintStationId = swipeHintStationId,
+                    onSwipeHintConsumed = onSwipeHintConsumed,
+                    actions = actions,
+                    actionStationId = actionStationId,
+                    onActionStationId = { actionStationId = it },
+                    onToggle = onToggle,
+                    onMove = onMove,
+                    onDragStopped = onDragStopped,
+                    sharedModifier = { stationId ->
+                        with(sharedTransitionScope) {
+                            stationSharedBounds(stationId, this@AnimatedContent)
+                        }
+                    },
+                )
+            }
         }
+    } else {
+        StationLayouts(
+            grid = stationGrid,
+            stations = stations,
+            searchQuery = searchQuery,
+            playbackState = playbackState,
+            swipeHintStationId = swipeHintStationId,
+            onSwipeHintConsumed = onSwipeHintConsumed,
+            actions = actions,
+            actionStationId = actionStationId,
+            onActionStationId = { actionStationId = it },
+            onToggle = onToggle,
+            onMove = onMove,
+            onDragStopped = onDragStopped,
+            sharedModifier = { Modifier },
+            modifier = modifier,
+        )
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SharedTransitionScope.stationSharedBounds(
+    stationId: Long,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+): Modifier =
+    Modifier.sharedBounds(
+        sharedContentState = rememberSharedContentState(key = stationId),
+        animatedVisibilityScope = animatedVisibilityScope,
+        boundsTransform = BoundsTransform { _, _ -> tween(durationMillis = 520) },
+    )
+
+@Composable
+private fun StationLayouts(
+    grid: Boolean,
+    stations: List<RadioStation>,
+    searchQuery: String,
+    playbackState: StationListPlaybackState,
+    swipeHintStationId: Long?,
+    onSwipeHintConsumed: () -> Unit,
+    actions: StationListActions,
+    actionStationId: Long?,
+    onActionStationId: (Long?) -> Unit,
+    onToggle: (RadioStation) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onDragStopped: () -> Unit,
+    sharedModifier: @Composable (Long) -> Modifier,
+    modifier: Modifier = Modifier,
+) {
+    if (grid) {
+        StationGrid(
+            stations = stations,
+            playbackState = playbackState,
+            actionStationId = actionStationId,
+            onActionStationId = onActionStationId,
+            onToggle = onToggle,
+            actions = actions,
+            sharedModifier = sharedModifier,
+            modifier = modifier,
+        )
+    } else {
+        StationLazyList(
+            stations = stations,
+            searchQuery = searchQuery,
+            playbackState = playbackState,
+            swipeHintStationId = swipeHintStationId,
+            onSwipeHintConsumed = onSwipeHintConsumed,
+            onToggle = onToggle,
+            actions = actions,
+            onMove = onMove,
+            onDragStopped = onDragStopped,
+            sharedModifier = sharedModifier,
+            modifier = modifier,
+        )
     }
 }
 
@@ -135,6 +219,8 @@ private fun StationLazyList(
     actions: StationListActions,
     onMove: (Int, Int) -> Unit,
     onDragStopped: () -> Unit,
+    sharedModifier: @Composable (Long) -> Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val lazyListState = rememberLazyListState()
     val dragDropState =
@@ -148,7 +234,7 @@ private fun StationLazyList(
     LazyColumn(
         state = lazyListState,
         modifier =
-            Modifier
+            modifier
                 .fillMaxSize()
                 .then(if (searchQuery.isBlank()) Modifier.dragContainer(dragDropState) else Modifier),
         contentPadding = stationListPadding,
@@ -176,7 +262,7 @@ private fun StationLazyList(
                 onDeleteClick = { actions.onStationDelete(station) },
                 onShareClick = { actions.onStationShareClick(station) },
                 modifier =
-                    Modifier
+                    sharedModifier(station.id)
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
                         .zIndex(if (isDragging) 1f else 0f)
@@ -196,10 +282,12 @@ private fun StationGrid(
     onActionStationId: (Long?) -> Unit,
     onToggle: (RadioStation) -> Unit,
     actions: StationListActions,
+    sharedModifier: @Composable (Long) -> Modifier,
+    modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(108.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = stationListPadding,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -209,7 +297,7 @@ private fun StationGrid(
             key = { it.id },
         ) { station ->
             val itemStatus = playbackState.statusFor(station.id)
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = sharedModifier(station.id).fillMaxWidth()) {
                 StationGridItem(
                     station = station,
                     isActive = itemStatus.isActive,

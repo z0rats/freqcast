@@ -46,6 +46,14 @@ class SettingsStore(
         set(value) = prefs.edit().putBoolean(KEY_STATION_LIST_IS_GRID, value).apply()
 
     /**
+     * Whether switching the station list and grid plays the shared-bounds morph.
+     * Off skips [androidx.compose.animation.SharedTransitionLayout] entirely (ADR-0067).
+     */
+    var animateStationLayout: Boolean
+        get() = prefs.getBoolean(KEY_ANIMATE_STATION_LAYOUT, true)
+        set(value) = prefs.edit().putBoolean(KEY_ANIMATE_STATION_LAYOUT, value).apply()
+
+    /**
      * [com.freqcast.ui.theme.ThemeMode.storageKey]. Unknown values are read back as `dark`
      * by [com.freqcast.ui.theme.ThemeMode.fromStorage]. The settings UI writes `dark` only.
      */
@@ -67,6 +75,7 @@ class SettingsStore(
         private const val KEY_SEEDED_CURATED_PACK = "seeded_curated_pack"
         private const val KEY_SHOWN_SWIPE_HINT = "shown_swipe_hint"
         private const val KEY_STATION_LIST_IS_GRID = "station_list_is_grid"
+        private const val KEY_ANIMATE_STATION_LAYOUT = "animate_station_layout"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_PALETTE = "theme_palette"
         private const val DEFAULT_THEME_MODE = "dark"

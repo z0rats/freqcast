@@ -136,13 +136,27 @@ class SettingsScreenTest {
     fun `metered warning switch persists both ways`() {
         settingsStore.warnOnMeteredConnection = false
         show()
-        val toggle = composeTestRule.onNode(isToggleable())
+        // General's switches, in order: list/grid animation, then the mobile-data warning.
+        val toggle = composeTestRule.onAllNodes(isToggleable())[1]
         toggle.assertIsOff()
         toggle.performClick()
         toggle.assertIsOn()
         assertTrue(settingsStore.warnOnMeteredConnection)
         toggle.performClick()
         assertEquals(false, settingsStore.warnOnMeteredConnection)
+    }
+
+    @Test
+    fun `list and grid animation switch persists both ways`() {
+        settingsStore.animateStationLayout = true
+        show()
+        val toggle = composeTestRule.onAllNodes(isToggleable())[0]
+        toggle.assertIsOn()
+        toggle.performClick()
+        toggle.assertIsOff()
+        assertEquals(false, settingsStore.animateStationLayout)
+        toggle.performClick()
+        assertTrue(settingsStore.animateStationLayout)
     }
 
     @Test

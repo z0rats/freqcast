@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -311,6 +312,19 @@ fun SettingsScreen(
                         }
                     }
                 }
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Filled.SwapHoriz,
+                    title = stringResource(R.string.settings_station_layout_animation),
+                    onClick = { viewModel.setAnimateStationLayout(!uiState.animateStationLayout) },
+                    trailing = {
+                        Switch(
+                            checked = uiState.animateStationLayout,
+                            onCheckedChange = { viewModel.setAnimateStationLayout(it) },
+                            colors = freqcastSwitchColors(),
+                        )
+                    },
+                )
                 RowDivider()
                 SettingsRow(
                     icon = Icons.Default.SignalCellularAlt,

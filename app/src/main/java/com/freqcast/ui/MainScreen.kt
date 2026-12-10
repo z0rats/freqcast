@@ -624,6 +624,7 @@ private fun StationListPane(
     modifier: Modifier = Modifier,
 ) {
     val stationGrid by viewModel.stationGrid.collectAsState()
+    val animateStationLayout by viewModel.animateStationLayout.collectAsState()
     var showMenu by remember { mutableStateOf(false) }
     val toggleStation: (RadioStation) -> Unit = { station ->
         if (playbackState.statusFor(station.id).isPlaying) {
@@ -734,6 +735,7 @@ private fun StationListPane(
                 onSwipeHintConsumed = onSwipeHintConsumed,
                 actions = actions,
                 stationGrid = stationGrid,
+                animateLayout = animateStationLayout,
                 onToggle = toggleStation,
                 onMove = { from, to -> viewModel.moveStation(from, to) },
                 onDragStopped = { viewModel.persistStationOrder() },

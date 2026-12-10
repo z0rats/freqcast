@@ -144,6 +144,7 @@
     <string name="settings_section_backup">Copia de seguridad</string>
     <string name="settings_section_support">Ayuda</string>
     <string name="settings_metered_warning">Aviso de datos móviles</string>
+    <string name="settings_station_layout_animation">Animar lista y cuadrícula</string>
     <string name="settings_timeshift_buffer_size">Tamaño del búfer de rebobinado</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB (~%2$d min)</string>
     <string name="settings_timeshift_buffer_size_short">%1$d MB</string>

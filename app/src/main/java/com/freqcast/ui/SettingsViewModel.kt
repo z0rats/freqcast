@@ -28,6 +28,7 @@ data class SettingsUiState(
     val updateStatus: UpdateStatus = UpdateStatus.UNKNOWN,
     val updateUrl: String? = null,
     val warnOnMeteredConnection: Boolean = false,
+    val animateStationLayout: Boolean = true,
     val timeshiftBufferSizeMb: Int = TimeshiftBufferSize.DEFAULT_MB,
     val themePalette: ThemePaletteId = ThemePaletteId.Amber,
 )
@@ -44,6 +45,7 @@ class SettingsViewModel(
             SettingsUiState(
                 currentVersion = currentVersion,
                 warnOnMeteredConnection = settingsStore.warnOnMeteredConnection,
+                animateStationLayout = settingsStore.animateStationLayout,
                 timeshiftBufferSizeMb = settingsStore.timeshiftBufferSizeMb,
                 themePalette = ThemePaletteId.fromStorage(settingsStore.themePaletteKey),
             ),
@@ -51,6 +53,11 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private val backupIO = StationBackupIO(repository)
+
+    fun setAnimateStationLayout(value: Boolean) {
+        settingsStore.animateStationLayout = value
+        _uiState.value = _uiState.value.copy(animateStationLayout = value)
+    }
 
     fun setWarnOnMeteredConnection(value: Boolean) {
         settingsStore.warnOnMeteredConnection = value

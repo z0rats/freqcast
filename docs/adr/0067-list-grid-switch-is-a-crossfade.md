@@ -1,16 +1,17 @@
-# ADR-0067: The list/grid switch is a short crossfade
+# ADR-0067: The list/grid morph can be turned off
 
 Status: Accepted · Area: ui / main screen
 
-Supersedes the shared-bounds morph in ADR-0065. The grid itself is unchanged.
+Supersedes the shared-bounds morph as the only switch in ADR-0065. The grid itself is unchanged.
 
-**Decision.** `StationBrowser` swaps the list and the grid with `AnimatedContent` (fade in 150ms, fade out 120ms). There is no `SharedTransitionLayout` and no per-station `sharedBounds`. `IconStorage.decodeBitmap` keeps the decoded bitmap in an 8MB `LruCache` keyed by path and drops that entry in `delete`.
+**Decision.** With `SettingsStore.animateStationLayout` on (the default), `StationBrowser` uses `SharedTransitionLayout` and `sharedBounds` on each station, 520ms, and the containers fade (220ms in, 180ms out). The setting is the switch "Animate list and grid" in Settings → General. Off, the list and the grid swap with no `SharedTransitionLayout` at all. `MainViewModel.loadStations()` re-reads the flag, because Settings is a separate activity and returning to the library already reloads stations. `IconStorage.decodeBitmap` keeps the decoded bitmap in an 8MB `LruCache` keyed by path and drops that entry in `delete`.
 
-**Because.** The morph janked on a phone with the six curated stations, worst in the first moments after launch (scar). `SharedTransitionLayout` is a `LookaheadScope`, so the list was measured twice on every layout pass, not only during the switch. The switch then kept both lazy layouts alive for 520ms and drew each full `StationItem` into the shared-element overlay. The grid's `remember` is a new composition, and `decodeBitmap` called `BitmapFactory.decodeFile` on the main thread with no cache, so the same JPEGs were decoded again on every switch.
+**Because.** The morph janked on a phone with the six curated stations, worst in the first moments after launch (scar). It is still the motion the switch is for. A reduced icon-only flight was tried and felt worse. The stall is the lookahead scope and the overlay of the whole row, so the opt-out has to leave that scope, not shorten the tween. The grid's `remember` is a new composition, so without a cache `decodeBitmap` called `BitmapFactory.decodeFile` on the main thread again on every switch.
 
-**Accepting.** Stations no longer fly from a row into a cell. For the length of the fade both layouts are composed, including the list's per-frame drag settle loop. The cache can serve a bitmap after the file was removed by something other than `IconStorage.delete`.
+**Accepting.** The morph stays on until someone turns it off, including on a phone where it already stutters. For the 520ms both layouts are composed, including the list's per-frame drag settle loop. The cache can serve a bitmap after the file was removed by something other than `IconStorage.delete`.
 
 **Rejected.**
-- Keeping the shared-bounds morph and only caching bitmaps — the overlay and the lookahead pass stay, and those were the stall.
-- An instant swap with no fade — correct, and harsher than the cost of a 150ms crossfade of six rows.
+- A Performance screen for this one switch — General already holds the other display preferences.
+- Default off — the morph is the intended switch; the setting is the escape hatch.
+- An icon-only `sharedElement` instead of `sharedBounds` on the row — smoother, and it no longer looked like the original morph.
 - Decoding icons on a background thread — the cache removes the repeated decode; the first decode of a small JPEG is not the stall the morph was.

@@ -23,7 +23,7 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 ## Station row playback
 
 - Tapping a `StationItem` row toggles that station (metered-connection warning on start — ADR-0052, ADR-0063). There is no play/pause icon on the row; that control lives on `NowPlayingBottomBar`. A tap while swipe-reveal is open only closes the reveal. Long-press drag is unchanged (ADR-0008).
-- The header toggles that list with a grid (`StationGridItem`, `GridCells.Adaptive(108.dp)`), remembered in `SettingsStore.stationListIsGrid` (default list). A grid cell tap toggles the same way. A long-press opens share/edit/delete (no Edit when `isCurated`). The switch is a short crossfade (ADR-0067). Drag-to-reorder and swipe-to-reveal stay on the list only — ADR-0065.
+- The header toggles that list with a grid (`StationGridItem`, `GridCells.Adaptive(108.dp)`), remembered in `SettingsStore.stationListIsGrid` (default list). A grid cell tap toggles the same way. A long-press opens share/edit/delete (no Edit when `isCurated`). The switch is a shared-bounds morph unless Settings → General → "Animate list and grid" is off, in which case the layouts swap with no shared-transition scope (ADR-0067). Drag-to-reorder and swipe-to-reveal stay on the list only — ADR-0065.
 
 ## Station icons
 
