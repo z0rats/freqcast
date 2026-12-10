@@ -1,0 +1,3 @@
+🌙 Personalize Freqcast with six new dark color palettes.
+🎨 Your chosen palette is applied throughout the app and home-screen widget.
+🔄 Switch between the station list and grid with a smooth animation, or turn it off in Settings.
