@@ -32,7 +32,7 @@ notification skip ──switchToAdjacentStation──┴────────
 
 - UI never sees `RadioPlaybackService`; `ServiceBackedPlaybackController` + `FakePlaybackController`; `rememberPlaybackController()`; shared `ConnectionErrorToastEffect` — ADR-0024.
 - `toggle()` is one pure `decideToggleAction()` comparing by URL, playing-check before network check — ADR-0024.
-- `PlaybackActivity` from the mini player slides up (`slide_up_in.xml` + `stay.xml` via `ActivityOptionsCompat.makeCustomAnimation`); `finish()` is overridden to slide down (`slide_down_out.xml`, classic `overridePendingTransition` — API 34's `overrideActivityTransition` is above minSdk 29), covering every close path. Other entry points skip the slide-up but keep the slide-down.
+- `PlaybackActivity` from the mini player slides up (`slide_up_in.xml` + `stay.xml` via `ActivityOptionsCompat.makeCustomAnimation`); when the mini-player is hidden (ADR-0069), the active station's explicit open-player action is an alternate entry point. `finish()` is overridden to slide down (`slide_down_out.xml`, classic `overridePendingTransition` — API 34's `overrideActivityTransition` is above minSdk 29), covering every close path. Other entry points skip the slide-up but keep the slide-down.
 
 ## Notification
 

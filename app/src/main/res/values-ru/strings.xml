@@ -145,6 +145,8 @@
     <string name="settings_section_support">Поддержка</string>
     <string name="settings_metered_warning">Предупреждение о мобильном интернете</string>
     <string name="settings_station_layout_animation">Анимация списка и сетки</string>
+    <string name="settings_show_mini_player">Показывать мини-плеер на главном экране</string>
+    <string name="open_player">Открыть полный плеер</string>
     <string name="settings_timeshift_buffer_size">Размер буфера перемотки</string>
     <string name="settings_timeshift_buffer_size_value">%1$d МБ (~%2$d мин)</string>
     <string name="settings_timeshift_buffer_size_short">%1$d МБ</string>

@@ -346,6 +346,13 @@
 .fc-row.fc-hint .fc-card { transition: transform 0.4s ease, box-shadow 0.3s ease; }
 
 .fc-icon { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; pointer-events: none; }
+.fc-row-open {
+  position: absolute; z-index: 1; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px;
+  color: var(--fc-accent); background: var(--fc-primary-soft);
+}
+.fc-row-open svg { width: 20px; height: 20px; }
+.fc-row-open[hidden] { display: none; }
 .fc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .fc-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fc-name { font-size: 16px; font-weight: 500; line-height: 20px; color: var(--fc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SignalCellularAlt
@@ -321,6 +322,19 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.animateStationLayout,
                             onCheckedChange = { viewModel.setAnimateStationLayout(it) },
+                            colors = freqcastSwitchColors(),
+                        )
+                    },
+                )
+                RowDivider()
+                SettingsRow(
+                    icon = Icons.Filled.MusicNote,
+                    title = stringResource(R.string.settings_show_mini_player),
+                    onClick = { viewModel.setShowMiniPlayer(!uiState.showMiniPlayer) },
+                    trailing = {
+                        Switch(
+                            checked = uiState.showMiniPlayer,
+                            onCheckedChange = { viewModel.setShowMiniPlayer(it) },
                             colors = freqcastSwitchColors(),
                         )
                     },

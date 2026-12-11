@@ -58,6 +58,7 @@ class StationItemTest {
         isStartError: Boolean = false,
         trackTitle: String? = null,
         playSwipeHint: Boolean = false,
+        onOpenPlayerClick: (() -> Unit)? = null,
     ) {
         composeTestRule.setContent {
             StationItem(
@@ -73,6 +74,7 @@ class StationItemTest {
                 onEditClick = { calls += "edit" },
                 onDeleteClick = { calls += "delete" },
                 onShareClick = { calls += "share" },
+                onOpenPlayerClick = onOpenPlayerClick,
             )
         }
     }
@@ -149,6 +151,17 @@ class StationItemTest {
 
         composeTestRule.onNodeWithText("Jazz FM").performClick()
         assertEquals(listOf("play"), calls)
+    }
+
+    @Test
+    fun `active row exposes a separate full-player action when requested`() {
+        show(isActive = true, isPlaying = true, onOpenPlayerClick = { calls += "open" })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.open_player)).performClick()
+
+        assertEquals(listOf("open"), calls)
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        assertEquals(listOf("open", "play"), calls)
     }
 
     @Test

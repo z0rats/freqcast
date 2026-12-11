@@ -145,6 +145,8 @@
     <string name="settings_section_support">支持</string>
     <string name="settings_metered_warning">移动数据提醒</string>
     <string name="settings_station_layout_animation">列表与网格动画</string>
+    <string name="settings_show_mini_player">在主屏幕显示迷你播放器</string>
+    <string name="open_player">打开完整播放器</string>
     <string name="settings_timeshift_buffer_size">回放缓冲区大小</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB（约 %2$d 分钟）</string>
     <string name="settings_timeshift_buffer_size_short">%1$d MB</string>

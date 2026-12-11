@@ -287,6 +287,7 @@ fun MainScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val currentPlayingStationId by viewModel.currentPlayingStationId.collectAsState()
     val swipeHintStationId by viewModel.swipeHintStationId.collectAsState()
+    val showMiniPlayer by viewModel.showMiniPlayer.collectAsState()
 
     // Keeps the long-press App Shortcuts (last played / favorite station) in sync. Re-runs on
     // every loadStations() (including plain onResume), which also happens to be the moment the
@@ -412,7 +413,7 @@ fun MainScreen(
                 // On a wide screen the detail pane already shows the full now-playing view
                 // persistently, so the mini player would be a redundant second now-playing
                 // affordance.
-                AnimatedVisibility(visible = currentPlayingStation != null && !isWideScreen()) {
+                AnimatedVisibility(visible = currentPlayingStation != null && !isWideScreen() && showMiniPlayer) {
                     currentPlayingStation?.let { station ->
                         val itemStatus = stationListPlaybackState.statusFor(station.id)
                         NowPlayingBottomBar(
@@ -461,6 +462,13 @@ fun MainScreen(
                     stations = stations,
                     searchQuery = searchQuery,
                     playbackState = stationListPlaybackState,
+                    currentPlayingStation = currentPlayingStation,
+                    onOpenPlayerClick =
+                        if (!showMiniPlayer && !isWideScreen()) {
+                            onNowPlayingClick
+                        } else {
+                            null
+                        },
                     swipeHintStationId = swipeHintStationId,
                     onSwipeHintConsumed = { viewModel.clearSwipeHint() },
                     actions = listActions,
@@ -618,6 +626,8 @@ private fun StationListPane(
     stations: List<RadioStation>,
     searchQuery: String,
     playbackState: StationListPlaybackState,
+    currentPlayingStation: RadioStation?,
+    onOpenPlayerClick: ((RadioStation) -> Unit)?,
     swipeHintStationId: Long?,
     onSwipeHintConsumed: () -> Unit,
     actions: StationListActions,
@@ -674,6 +684,15 @@ private fun StationListPane(
                     )
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    if (currentPlayingStation != null && onOpenPlayerClick != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.open_player)) },
+                            onClick = {
+                                showMenu = false
+                                onOpenPlayerClick(currentPlayingStation)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.alarms)) },
                         onClick = {
@@ -731,6 +750,7 @@ private fun StationListPane(
                 stations = stations,
                 searchQuery = searchQuery,
                 playbackState = playbackState,
+                onOpenPlayerClick = onOpenPlayerClick,
                 swipeHintStationId = swipeHintStationId,
                 onSwipeHintConsumed = onSwipeHintConsumed,
                 actions = actions,

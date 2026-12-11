@@ -88,6 +88,7 @@ class MainScreenTest {
         server.start()
         settingsStore.warnOnMeteredConnection = false
         settingsStore.stationListIsGrid = false
+        settingsStore.showMiniPlayer = true
     }
 
     @After
@@ -194,6 +195,24 @@ class MainScreenTest {
         composeTestRule.onAllNodes(hasText("Jazz FM"))[0].performClick()
         settle()
         assertEquals(listOf("play:Jazz FM", "stop"), calls)
+    }
+
+    @Test
+    fun `hidden mini player leaves row playback toggle and opens the full player from its action`() {
+        settingsStore.showMiniPlayer = false
+        show(jazz, rock)
+
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM"), calls)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.pause)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.open_player)).performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM", "open:Jazz FM"), calls)
+
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        assertEquals(listOf("play:Jazz FM", "open:Jazz FM", "stop"), calls)
     }
 
     @Test
@@ -346,6 +365,46 @@ class MainScreenTest {
         settle(40)
         assertFalse(settingsStore.stationListIsGrid)
         assertEquals(2, composeTestRule.onAllNodes(hasText("Jazz FM")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `hidden mini player keeps the full-player action available in grid view`() {
+        settingsStore.showMiniPlayer = false
+        settingsStore.stationListIsGrid = true
+        show(jazz, rock)
+
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.open_player)).performClick()
+        settle()
+
+        assertEquals(listOf("play:Jazz FM", "open:Jazz FM"), calls)
+    }
+
+    @Test
+    fun `hidden mini player can open the active station after search filters it out`() {
+        settingsStore.showMiniPlayer = false
+        val extraStations =
+            (1..3).map { index ->
+                RadioStation(
+                    name = "Station $index",
+                    streamUrl = "https://station$index.example/s",
+                )
+            }
+        show(jazz, rock, *extraStations.toTypedArray())
+
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        settle()
+        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("Rock FM")
+        settle()
+        composeTestRule.onNodeWithText("Jazz FM").assertDoesNotExist()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
+        settle()
+        composeTestRule.onNodeWithText(context.getString(R.string.open_player)).performClick()
+        settle()
+
+        assertEquals(listOf("play:Jazz FM", "open:Jazz FM"), calls)
     }
 
     @Test

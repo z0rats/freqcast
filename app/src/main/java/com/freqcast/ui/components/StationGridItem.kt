@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -54,79 +56,97 @@ fun StationGridItem(
     isPlaying: Boolean,
     onPlayClick: () -> Unit,
     onLongClick: () -> Unit,
+    onOpenPlayerClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = MaterialTheme.shapes.medium
     val actionLabel = stringResource(if (isPlaying) R.string.pause else R.string.play)
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 112.dp)
-                .clip(shape)
-                .background(if (isActive) card_surface_active else card_surface)
-                .border(
-                    border =
-                        if (isActive) {
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-                        } else {
-                            BorderStroke(1.dp, card_border)
-                        },
-                    shape = shape,
-                ).combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(),
-                    onClickLabel = actionLabel,
-                    onLongClickLabel = stringResource(R.string.more_options),
-                    onLongClick = onLongClick,
-                    onClick = onPlayClick,
-                ).padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            val iconBitmap = rememberStationIconBitmap(station.customIcon)
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Text(
-                    text =
-                        station.customIcon?.takeUnless(IconStorage::isImagePath)
-                            ?: EmojiGenerator.getEmojiForStation(station.name, station.streamUrl),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-            if (isPlaying) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(22.dp)
-                            .background(glass_accent.copy(alpha = 0.22f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Pause,
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 112.dp)
+                    .clip(shape)
+                    .background(if (isActive) card_surface_active else card_surface)
+                    .border(
+                        border =
+                            if (isActive) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                            } else {
+                                BorderStroke(1.dp, card_border)
+                            },
+                        shape = shape,
+                    ).combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(),
+                        onClickLabel = actionLabel,
+                        onLongClickLabel = stringResource(R.string.more_options),
+                        onLongClick = onLongClick,
+                        onClick = onPlayClick,
+                    ).padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                val iconBitmap = rememberStationIconBitmap(station.customIcon)
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap.asImageBitmap(),
                         contentDescription = null,
-                        tint = glass_accent,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Text(
+                        text =
+                            station.customIcon?.takeUnless(IconStorage::isImagePath)
+                                ?: EmojiGenerator.getEmojiForStation(station.name, station.streamUrl),
+                        style = MaterialTheme.typography.headlineMedium,
                     )
                 }
+                if (isPlaying) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(22.dp)
+                                .background(glass_accent.copy(alpha = 0.22f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Pause,
+                            contentDescription = null,
+                            tint = glass_accent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = station.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = text_primary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = Spacing.xs),
+            )
+        }
+        if (isActive && onOpenPlayerClick != null) {
+            IconButton(
+                onClick = onOpenPlayerClick,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .background(card_surface, CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.OpenInFull,
+                    contentDescription = stringResource(R.string.open_player),
+                    tint = glass_accent,
+                )
             }
         }
-        Text(
-            text = station.name,
-            style = MaterialTheme.typography.labelLarge,
-            color = text_primary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = Spacing.xs),
-        )
     }
 }

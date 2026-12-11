@@ -46,6 +46,9 @@ class MainViewModel(
     private val _animateStationLayout = MutableStateFlow(settingsStore.animateStationLayout)
     val animateStationLayout: StateFlow<Boolean> = _animateStationLayout.asStateFlow()
 
+    private val _showMiniPlayer = MutableStateFlow(settingsStore.showMiniPlayer)
+    val showMiniPlayer: StateFlow<Boolean> = _showMiniPlayer.asStateFlow()
+
     private val curatedPackSeeder = CuratedPackSeeder(repository, settingsStore)
     val swipeHintStationId: StateFlow<Long?> = curatedPackSeeder.swipeHintStationId
 
@@ -95,9 +98,10 @@ class MainViewModel(
     }
 
     fun loadStations() {
-        // Settings is another activity. The morph switch is read again here because every return
-        // to the library already reloads stations (ADR-0067).
+        // Settings is another activity. Display preferences are refreshed here because every
+        // return to the library already reloads stations (ADR-0067, ADR-0069).
         _animateStationLayout.value = settingsStore.animateStationLayout
+        _showMiniPlayer.value = settingsStore.showMiniPlayer
         viewModelScope.launch {
             _stations.value = repository.getAllStations()
         }

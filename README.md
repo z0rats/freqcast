@@ -39,6 +39,7 @@ Freqcast lets you paste the station's website instead. It first checks Radio Bro
 - 📤 Import/export station lists (JSON, OPML, M3U, PLS) and share single stations
 - ↕️ Drag to reorder your station list; launcher shortcuts for your last-played and top stations
 - 🧩 Switch the library to a grid of icons: tap to play or stop, long-press to share, edit or delete
+- 🎛️ Choose whether the main screen shows a mini-player; when hidden, open the full player from the active station
 - 📱 Tablet and foldable layouts
 - 🌐 Localized into English, Russian, Spanish and Simplified Chinese
 - 🎨 Dark theme with a choice of accent: amber, night, sea, pine, violet or rose

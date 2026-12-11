@@ -33,7 +33,8 @@
       sslWarn: 'This station’s HTTPS certificate failed validation and it may not play reliably', visit: 'Visit website',
       sGeneral: 'General', sBackup: 'Backup', sSupport: 'Support', sLanguage: 'Language', sSystem: 'System default',
       sTheme: 'Theme', sAmber: 'Amber', sNight: 'Night', sSea: 'Sea', sPine: 'Pine', sViolet: 'Violet', sRose: 'Rose',
-      sLayoutAnimation: 'Animate list and grid', listView: 'List view', gridView: 'Grid view',
+      sLayoutAnimation: 'Animate list and grid', sMiniPlayer: 'Show mini-player on main screen',
+      openPlayer: 'Open full player', listView: 'List view', gridView: 'Grid view',
       sMetered: 'Mobile data warning', sBuffer: 'Rewind buffer size', sBufShort: '%1$d MB', sBufValue: '%1$d MB (~%2$d min)',
       sExport: 'Export stations', sImport: 'Import stations', sRestore: 'Restore curated stations',
       sRestored: 'Restored %1$d station(s)', sBattery: 'Disable battery optimization',
@@ -62,7 +63,8 @@
       sslWarn: 'HTTPS-сертификат этой станции не прошёл проверку — она может воспроизводиться нестабильно', visit: 'Открыть сайт',
       sGeneral: 'Основные', sBackup: 'Резервная копия', sSupport: 'Поддержка', sLanguage: 'Язык', sSystem: 'Как в системе',
       sTheme: 'Тема', sAmber: 'Янтарь', sNight: 'Ночь', sSea: 'Море', sPine: 'Хвоя', sViolet: 'Фиолет', sRose: 'Роза',
-      sLayoutAnimation: 'Анимировать список и сетку', listView: 'Вид списком', gridView: 'Вид сеткой',
+      sLayoutAnimation: 'Анимировать список и сетку', sMiniPlayer: 'Показывать мини-плеер на главном экране',
+      openPlayer: 'Открыть полный плеер', listView: 'Вид списком', gridView: 'Вид сеткой',
       sMetered: 'Предупреждение о мобильном интернете', sBuffer: 'Размер буфера перемотки', sBufShort: '%1$d МБ', sBufValue: '%1$d МБ (~%2$d мин)',
       sExport: 'Экспорт станций', sImport: 'Импорт станций', sRestore: 'Восстановить подборку станций',
       sRestored: 'Восстановлено станций: %1$d', sBattery: 'Отключить оптимизацию батареи',
@@ -157,6 +159,7 @@
   var errorText = null;
   var query = '';
   var gridMode = false;
+  var showMiniPlayer = true;
   var hintDone = false, hintCancelled = false, interacted = false;
   var scale = 1;
   var curatedStations = CURATED.map(function (c) { c.id = nextId++; c.curated = true; return c; });
@@ -268,6 +271,11 @@
   }
   menuItem(STR.alarms, function () { notice(); });
   menuItem(STR.settings, function () { openSettings(); });
+  var nowPlayingMenu = txt('button', null, STR.openPlayer);
+  nowPlayingMenu.setAttribute('role', 'menuitem');
+  nowPlayingMenu.hidden = true;
+  nowPlayingMenu.addEventListener('click', function () { closeMenu(); notice(); });
+  menu.appendChild(nowPlayingMenu);
   main.appendChild(menu);
 
   var searchWrap = el('div', 'fc-search-wrap');
@@ -378,16 +386,25 @@
     subRow.appendChild(eq); subRow.appendChild(sub);
     text.appendChild(nameRow); text.appendChild(subRow);
     card.appendChild(icon); card.appendChild(text);
+    var openPlayer = el('button', 'fc-row-open', I.open);
+    openPlayer.hidden = true;
+    openPlayer.setAttribute('aria-label', STR.openPlayer);
+    card.appendChild(openPlayer);
     row.appendChild(actions);
     row.appendChild(card);
     inner.appendChild(row);
 
-    r.el = row; r.card = card; r.actions = actions; r.eq = eq; r.sub = sub; r.text = text;
+    r.el = row; r.card = card; r.actions = actions; r.eq = eq; r.sub = sub; r.text = text; r.openPlayer = openPlayer;
 
     card.addEventListener('click', function () {
       if (suppressClick) return;
       if (r.open) { setOffset(r, 0, true); return; }
       togglePlay(s.id);
+    });
+    openPlayer.addEventListener('click', function (e) {
+      e.stopPropagation();
+      markInteracted();
+      notice();
     });
     bEdit.addEventListener('click', function () { setOffset(r, 0, true); notice(); });
     bShare.addEventListener('click', function () { setOffset(r, 0, true); notice(); });
@@ -447,6 +464,7 @@
       var st = active ? status : 'paused';
       r.el.classList.toggle('fc-active', active);
       r.eq.hidden = !(active && st === 'playing');
+      r.openPlayer.hidden = showMiniPlayer || !active;
       // StationItem: playing/starting/error replace the description; paused shows it (or the URL)
       r.sub.textContent = active && st !== 'paused' ? statusText(st) : (s.desc || s.url);
       var isPlaying = active && st === 'playing';
@@ -464,7 +482,8 @@
 
   function renderMini() {
     var cur = currentId != null ? byId(currentId) : null;
-    screen.classList.toggle('fc-has-mini', !!cur);
+    screen.classList.toggle('fc-has-mini', !!cur && showMiniPlayer);
+    nowPlayingMenu.hidden = showMiniPlayer || !cur;
     if (!cur) return;
     var idx = stations.indexOf(cur);
     var prev = idx > 0 ? stations[idx - 1] : null;
@@ -1230,6 +1249,18 @@
     var animBtn = animRow.firstChild;
     animBtn.setAttribute('role', 'switch'); animBtn.setAttribute('aria-checked', 'true');
     p1.appendChild(animRow); p1.appendChild(divider());
+
+    var miniSw = el('span', 'fc-switch fc-on');
+    miniSw.appendChild(el('span', 'fc-switch-thumb'));
+    var miniRow = sRow(I.playC, STR.sMiniPlayer, miniSw, function () {
+      showMiniPlayer = !showMiniPlayer;
+      miniSw.classList.toggle('fc-on', showMiniPlayer);
+      miniBtn.setAttribute('aria-checked', String(showMiniPlayer));
+      render();
+    });
+    var miniBtn = miniRow.firstChild;
+    miniBtn.setAttribute('role', 'switch'); miniBtn.setAttribute('aria-checked', 'true');
+    p1.appendChild(miniRow); p1.appendChild(divider());
 
     var sw = el('span', 'fc-switch fc-on');
     sw.setAttribute('aria-hidden', 'true');

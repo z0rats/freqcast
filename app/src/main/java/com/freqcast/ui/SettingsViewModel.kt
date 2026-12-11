@@ -29,6 +29,7 @@ data class SettingsUiState(
     val updateUrl: String? = null,
     val warnOnMeteredConnection: Boolean = false,
     val animateStationLayout: Boolean = true,
+    val showMiniPlayer: Boolean = true,
     val timeshiftBufferSizeMb: Int = TimeshiftBufferSize.DEFAULT_MB,
     val themePalette: ThemePaletteId = ThemePaletteId.Amber,
 )
@@ -46,6 +47,7 @@ class SettingsViewModel(
                 currentVersion = currentVersion,
                 warnOnMeteredConnection = settingsStore.warnOnMeteredConnection,
                 animateStationLayout = settingsStore.animateStationLayout,
+                showMiniPlayer = settingsStore.showMiniPlayer,
                 timeshiftBufferSizeMb = settingsStore.timeshiftBufferSizeMb,
                 themePalette = ThemePaletteId.fromStorage(settingsStore.themePaletteKey),
             ),
@@ -57,6 +59,11 @@ class SettingsViewModel(
     fun setAnimateStationLayout(value: Boolean) {
         settingsStore.animateStationLayout = value
         _uiState.value = _uiState.value.copy(animateStationLayout = value)
+    }
+
+    fun setShowMiniPlayer(value: Boolean) {
+        settingsStore.showMiniPlayer = value
+        _uiState.value = _uiState.value.copy(showMiniPlayer = value)
     }
 
     fun setWarnOnMeteredConnection(value: Boolean) {

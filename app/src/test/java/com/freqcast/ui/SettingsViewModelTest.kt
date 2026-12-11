@@ -43,6 +43,7 @@ class SettingsViewModelTest {
 
     @Before
     fun setup() {
+        SettingsStore(RuntimeEnvironment.getApplication()).showMiniPlayer = true
         database =
             Room
                 .inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
@@ -63,6 +64,7 @@ class SettingsViewModelTest {
         SettingsStore(RuntimeEnvironment.getApplication()).apply {
             themePaletteKey = ThemePaletteId.Amber.storageKey
             themeModeKey = ThemeMode.Dark.storageKey
+            showMiniPlayer = true
         }
         ThemePreferences.resetForTests()
     }
@@ -166,6 +168,18 @@ class SettingsViewModelTest {
             assertEquals(true, viewModel.uiState.value.warnOnMeteredConnection)
             val persisted = SettingsStore(RuntimeEnvironment.getApplication())
             assertEquals(true, persisted.warnOnMeteredConnection)
+        }
+
+    @Test
+    fun `setShowMiniPlayer updates uiState and persists to SettingsStore`() =
+        runTest {
+            val viewModel = createViewModel(testScheduler)
+            assertTrue(viewModel.uiState.value.showMiniPlayer)
+
+            viewModel.setShowMiniPlayer(false)
+
+            assertEquals(false, viewModel.uiState.value.showMiniPlayer)
+            assertEquals(false, SettingsStore(RuntimeEnvironment.getApplication()).showMiniPlayer)
         }
 
     @Test

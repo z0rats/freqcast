@@ -70,6 +70,7 @@ class MainViewModelTest {
                 .build()
         repository = RadioStationRepository(database.radioStationDao())
         settingsStore = SettingsStore(RuntimeEnvironment.getApplication())
+        settingsStore.showMiniPlayer = true
         server = MockWebServer()
         server.start()
     }
@@ -149,6 +150,19 @@ class MainViewModelTest {
             viewModel.updateCurrentPlayingStation(5L)
             viewModel.updateCurrentPlayingStation(null)
             assertNull(viewModel.getCurrentPlayingStationId())
+        }
+
+    @Test
+    fun `loadStations refreshes mini-player preference after returning from settings`() =
+        runTest {
+            val viewModel = createViewModel(testScheduler)
+            advanceUntilIdle()
+            assertTrue(viewModel.showMiniPlayer.value)
+
+            settingsStore.showMiniPlayer = false
+            viewModel.loadStations()
+
+            assertEquals(false, viewModel.showMiniPlayer.value)
         }
 
     @Test

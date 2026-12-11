@@ -74,6 +74,7 @@ class SettingsScreenTest {
 
     @Before
     fun setUp() {
+        settingsStore.showMiniPlayer = true
         database = inMemoryDatabase()
         repository = RadioStationRepository(database.radioStationDao())
         server = MockWebServer()
@@ -87,6 +88,7 @@ class SettingsScreenTest {
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
         settingsStore.themePaletteKey = ThemePaletteId.Amber.storageKey
         settingsStore.themeModeKey = ThemeMode.Dark.storageKey
+        settingsStore.showMiniPlayer = true
         ThemePreferences.resetForTests()
     }
 
@@ -136,8 +138,8 @@ class SettingsScreenTest {
     fun `metered warning switch persists both ways`() {
         settingsStore.warnOnMeteredConnection = false
         show()
-        // General's switches, in order: list/grid animation, then the mobile-data warning.
-        val toggle = composeTestRule.onAllNodes(isToggleable())[1]
+        // General's switches: list/grid animation, mini-player visibility, then mobile-data warning.
+        val toggle = composeTestRule.onAllNodes(isToggleable())[2]
         toggle.assertIsOff()
         toggle.performClick()
         toggle.assertIsOn()
@@ -157,6 +159,28 @@ class SettingsScreenTest {
         assertEquals(false, settingsStore.animateStationLayout)
         toggle.performClick()
         assertTrue(settingsStore.animateStationLayout)
+    }
+
+    @Test
+    fun `mini-player switch defaults on and persists both ways`() {
+        assertTrue(
+            context
+                .getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .edit()
+                .remove("show_mini_player")
+                .commit(),
+        )
+        show()
+        val toggle = composeTestRule.onAllNodes(isToggleable())[1]
+        toggle.assertIsOn()
+
+        toggle.performClick()
+        toggle.assertIsOff()
+        assertEquals(false, settingsStore.showMiniPlayer)
+
+        toggle.performClick()
+        toggle.assertIsOn()
+        assertTrue(settingsStore.showMiniPlayer)
     }
 
     @Test

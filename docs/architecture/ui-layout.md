@@ -22,7 +22,7 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 
 ## Station row playback
 
-- Tapping a `StationItem` row toggles that station (metered-connection warning on start — ADR-0052, ADR-0063). There is no play/pause icon on the row; that control lives on `NowPlayingBottomBar`. A tap while swipe-reveal is open only closes the reveal. Long-press drag is unchanged (ADR-0008).
+- Tapping a `StationItem` row toggles that station (metered-connection warning on start — ADR-0052, ADR-0063). There is no play/pause icon on the row; that control lives on `NowPlayingBottomBar`. When Settings → General hides the mini-player (ADR-0069), the active list row or grid tile gets a separate, labeled action to open the full player; its tap still toggles playback. The overflow menu also offers the full player in this mode, so search filtering the active station cannot hide the only entry point. A tap while swipe-reveal is open only closes the reveal. Long-press drag is unchanged (ADR-0008).
 - The header toggles that list with a grid (`StationGridItem`, `GridCells.Adaptive(108.dp)`), remembered in `SettingsStore.stationListIsGrid` (default list). A grid cell tap toggles the same way. A long-press opens share/edit/delete (no Edit when `isCurated`). The switch is a shared-bounds morph unless Settings → General → "Animate list and grid" is off, in which case the layouts swap with no shared-transition scope (ADR-0067). Drag-to-reorder and swipe-to-reveal stay on the list only — ADR-0065.
 
 ## Station icons
@@ -38,13 +38,13 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 
 ## Orientation & window size
 
-- `ui/theme/WindowInfo.kt`: `isLandscape()` — ADR-0050 (only `PlaybackScreen` branches; 600dp card-list cap; `TimeInput` fallback). `NowPlayingBottomBar` is a fixed 80dp in either orientation.
+- `ui/theme/WindowInfo.kt`: `isLandscape()` — ADR-0050 (only `PlaybackScreen` branches; 600dp card-list cap; `TimeInput` fallback). `NowPlayingBottomBar` is a fixed 80dp in either orientation when enabled; Settings → General can hide it on phones (ADR-0069).
 - `isWideScreen()` (≥840dp) two-pane `MainScreen` — ADR-0051. `StationListPane` holds the Discover chip/overflow-menu row, search field and list/empty state; `NowPlayingContent` is `PlaybackScreen`'s content without `Scaffold`/`TopAppBar`/back button.
 
 ## Main screen wiring
 
 - `StationListActions` (`MainScreen.kt`) bundles the 8 list callbacks; `MainActivity` builds a partial instance and `MainScreen` `.copy()`s in `onStationShareClick`/`onStationItemPlayClick` (they need Compose state). `MainScreen`'s own signature takes only `onAddStationClick`, `onPlayStation`, `onNowPlayingClick`, `playbackController`, `onResume`, plus `stationListActions`.
-- Metered-connection warning on a direct play tap only (the station row) — ADR-0052, ADR-0063. **Settings screen** (`SettingsActivity`): General (language picker, metered warning, timeshift buffer size, "Disable battery optimization" via `util/BatteryOptimization.kt`), Backup (Export/Import — backup.md; "Restore curated stations" — ADR-0012), Support (feedback email/GitHub, version + update check — ADR-0014).
+- Metered-connection warning on a direct play tap only (the station row) — ADR-0052, ADR-0063. **Settings screen** (`SettingsActivity`): General (language picker, mini-player visibility — ADR-0069, list/grid animation, metered warning, timeshift buffer size), Backup (Export/Import — backup.md; "Restore curated stations" — ADR-0012), Support (feedback email/GitHub, version + update check — ADR-0014).
 - Swipe-to-reveal hint on the first curated station — ADR-0013.
 
 ## Accessibility (TalkBack)

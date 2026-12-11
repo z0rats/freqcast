@@ -145,6 +145,8 @@
     <string name="settings_section_support">Support</string>
     <string name="settings_metered_warning">Mobile data warning</string>
     <string name="settings_station_layout_animation">Animate list and grid</string>
+    <string name="settings_show_mini_player">Show mini-player on main screen</string>
+    <string name="open_player">Open full player</string>
     <string name="settings_timeshift_buffer_size">Rewind buffer size</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB (~%2$d min)</string>
     <string name="settings_timeshift_buffer_size_short">%1$d MB</string>

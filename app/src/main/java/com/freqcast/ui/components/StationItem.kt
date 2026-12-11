@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -75,6 +76,7 @@ fun StationItem(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onShareClick: () -> Unit,
+    onOpenPlayerClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -156,6 +158,7 @@ fun StationItem(
             isDragging = isDragging,
             highlightAlpha = highlightAnim.value,
             trackTitle = trackTitle,
+            onOpenPlayerClick = onOpenPlayerClick,
             // A revealed row only closes. Otherwise the card tap toggles playback
             // (ADR-0063): pause when this station is playing, start otherwise.
             onToggleClick = {
@@ -275,6 +278,7 @@ private fun StationCard(
     isDragging: Boolean,
     highlightAlpha: Float,
     trackTitle: String?,
+    onOpenPlayerClick: (() -> Unit)?,
     onToggleClick: () -> Unit,
     isRevealed: Boolean,
     modifier: Modifier = Modifier,
@@ -424,6 +428,16 @@ private fun StationCard(
                         color = text_hint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (isActive && onOpenPlayerClick != null && !isRevealed) {
+                IconButton(onClick = onOpenPlayerClick) {
+                    Icon(
+                        imageVector = Icons.Default.OpenInFull,
+                        contentDescription = stringResource(R.string.open_player),
+                        tint = glass_accent,
                     )
                 }
             }

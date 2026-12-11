@@ -53,6 +53,11 @@ class SettingsStore(
         get() = prefs.getBoolean(KEY_ANIMATE_STATION_LAYOUT, true)
         set(value) = prefs.edit().putBoolean(KEY_ANIMATE_STATION_LAYOUT, value).apply()
 
+    /** Whether the main screen keeps its bottom mini-player. */
+    var showMiniPlayer: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_MINI_PLAYER, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_MINI_PLAYER, value).apply()
+
     /**
      * [com.freqcast.ui.theme.ThemeMode.storageKey]. Unknown values are read back as `dark`
      * by [com.freqcast.ui.theme.ThemeMode.fromStorage]. The settings UI writes `dark` only.
@@ -76,6 +81,7 @@ class SettingsStore(
         private const val KEY_SHOWN_SWIPE_HINT = "shown_swipe_hint"
         private const val KEY_STATION_LIST_IS_GRID = "station_list_is_grid"
         private const val KEY_ANIMATE_STATION_LAYOUT = "animate_station_layout"
+        private const val KEY_SHOW_MINI_PLAYER = "show_mini_player"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_PALETTE = "theme_palette"
         private const val DEFAULT_THEME_MODE = "dark"

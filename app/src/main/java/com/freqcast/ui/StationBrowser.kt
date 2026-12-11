@@ -78,6 +78,7 @@ internal fun StationBrowser(
     stations: List<RadioStation>,
     searchQuery: String,
     playbackState: StationListPlaybackState,
+    onOpenPlayerClick: ((RadioStation) -> Unit)?,
     swipeHintStationId: Long?,
     onSwipeHintConsumed: () -> Unit,
     actions: StationListActions,
@@ -107,6 +108,7 @@ internal fun StationBrowser(
                     stations = stations,
                     searchQuery = searchQuery,
                     playbackState = playbackState,
+                    onOpenPlayerClick = onOpenPlayerClick,
                     swipeHintStationId = swipeHintStationId,
                     onSwipeHintConsumed = onSwipeHintConsumed,
                     actions = actions,
@@ -129,6 +131,7 @@ internal fun StationBrowser(
             stations = stations,
             searchQuery = searchQuery,
             playbackState = playbackState,
+            onOpenPlayerClick = onOpenPlayerClick,
             swipeHintStationId = swipeHintStationId,
             onSwipeHintConsumed = onSwipeHintConsumed,
             actions = actions,
@@ -161,6 +164,7 @@ private fun StationLayouts(
     stations: List<RadioStation>,
     searchQuery: String,
     playbackState: StationListPlaybackState,
+    onOpenPlayerClick: ((RadioStation) -> Unit)?,
     swipeHintStationId: Long?,
     onSwipeHintConsumed: () -> Unit,
     actions: StationListActions,
@@ -176,6 +180,7 @@ private fun StationLayouts(
         StationGrid(
             stations = stations,
             playbackState = playbackState,
+            onOpenPlayerClick = onOpenPlayerClick,
             actionStationId = actionStationId,
             onActionStationId = onActionStationId,
             onToggle = onToggle,
@@ -188,6 +193,7 @@ private fun StationLayouts(
             stations = stations,
             searchQuery = searchQuery,
             playbackState = playbackState,
+            onOpenPlayerClick = onOpenPlayerClick,
             swipeHintStationId = swipeHintStationId,
             onSwipeHintConsumed = onSwipeHintConsumed,
             onToggle = onToggle,
@@ -213,6 +219,7 @@ private fun StationLazyList(
     stations: List<RadioStation>,
     searchQuery: String,
     playbackState: StationListPlaybackState,
+    onOpenPlayerClick: ((RadioStation) -> Unit)?,
     swipeHintStationId: Long?,
     onSwipeHintConsumed: () -> Unit,
     onToggle: (RadioStation) -> Unit,
@@ -261,6 +268,10 @@ private fun StationLazyList(
                 onEditClick = { actions.onStationEdit(station) },
                 onDeleteClick = { actions.onStationDelete(station) },
                 onShareClick = { actions.onStationShareClick(station) },
+                onOpenPlayerClick =
+                    onOpenPlayerClick
+                        ?.takeIf { itemStatus.isActive }
+                        ?.let { callback -> { callback(station) } },
                 modifier =
                     sharedModifier(station.id)
                         .fillMaxWidth()
@@ -278,6 +289,7 @@ private fun StationLazyList(
 private fun StationGrid(
     stations: List<RadioStation>,
     playbackState: StationListPlaybackState,
+    onOpenPlayerClick: ((RadioStation) -> Unit)?,
     actionStationId: Long?,
     onActionStationId: (Long?) -> Unit,
     onToggle: (RadioStation) -> Unit,
@@ -304,6 +316,10 @@ private fun StationGrid(
                     isPlaying = itemStatus.isPlaying,
                     onPlayClick = { onToggle(station) },
                     onLongClick = { onActionStationId(station.id) },
+                    onOpenPlayerClick =
+                        onOpenPlayerClick
+                            ?.takeIf { itemStatus.isActive }
+                            ?.let { callback -> { callback(station) } },
                 )
                 DropdownMenu(
                     expanded = actionStationId == station.id,
