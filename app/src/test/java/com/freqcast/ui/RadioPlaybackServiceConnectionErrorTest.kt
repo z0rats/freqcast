@@ -124,7 +124,7 @@ class RadioPlaybackServiceConnectionErrorTest {
 
     /**
      * Covers [RadioPlaybackService.handleRetryDecision]'s `RetryAfter` branch: a retryable error
-     * within budget must be deferred via `postDelayed`, not retried inline. Robolectric's main
+     * must be deferred via `postDelayed`, not retried inline. Robolectric's main
      * looper is paused by default and never runs posted work (delayed or not) without an explicit
      * `idle()`/`idleFor()` call, so checking the foreground notification identity right after
      * [RadioPlaybackService.handlePlayerError] returns - with no idling in between - proves nothing
@@ -132,7 +132,7 @@ class RadioPlaybackServiceConnectionErrorTest {
      * is separately queued on that same looper.
      */
     @Test
-    fun `handlePlayerError with retries remaining defers the retry instead of restarting inline`() {
+    fun `handlePlayerError defers a retry instead of restarting inline`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dao = AppDatabase.getDatabase(context).radioStationDao()
         val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
@@ -183,12 +183,61 @@ class RadioPlaybackServiceConnectionErrorTest {
         assertNotNull(connectionErrorBefore)
         val notificationBefore = shadowOf(service).lastForegroundNotification
 
-        service.tryResumePlaybackAfterNetworkRestored()
+        service.tryResumePlaybackAfterNetworkRestored(networkValidated = false)
+        assertSame(notificationBefore, shadowOf(service).lastForegroundNotification)
+        assertTrue(service.playbackSnapshot.value.isRetryPending)
+
+        service.tryResumePlaybackAfterNetworkRestored(networkValidated = true)
 
         // A new notification was posted with no idle() call in between, so applyPlayback() ran
         // synchronously inside this call - and connectionErrorAt is untouched, so it wasn't GiveUp.
-        assertNotSame(notificationBefore, shadowOf(service).lastForegroundNotification)
+        val notificationAfterRetry = shadowOf(service).lastForegroundNotification
+        assertNotSame(notificationBefore, notificationAfterRetry)
         assertEquals(connectionErrorBefore, service.playbackSnapshot.value.connectionErrorAt)
+    }
+
+    @Test
+    fun `network capability callback accelerates retry only when internet is validated`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = AppDatabase.getDatabase(context).radioStationDao()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+
+        runBlocking {
+            dao.getAllStations().forEach { dao.deleteStation(it.id) }
+            dao.insertStation(
+                RadioStation(name = "Test FM", streamUrl = "https://example.com/test.m3u8", sortOrder = 0),
+            )
+            service.loadBrowsableStations()
+        }
+        service.playFromBrowseTree("https://example.com/test.m3u8")
+        shadowOf(Looper.getMainLooper()).idle()
+        service.onTimeshiftError()
+        val notificationBefore = shadowOf(service).lastForegroundNotification
+        val callback = service.createNetworkCallback()
+        val network =
+            (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork
+                ?: error("Robolectric did not provide an active network")
+        val unvalidated =
+            ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+
+        callback.onCapabilitiesChanged(network, unvalidated)
+
+        assertSame(notificationBefore, shadowOf(service).lastForegroundNotification)
+        assertTrue(service.playbackSnapshot.value.isRetryPending)
+
+        val validated =
+            ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        callback.onCapabilitiesChanged(network, validated)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotSame(notificationBefore, shadowOf(service).lastForegroundNotification)
+        assertFalse(service.playbackSnapshot.value.isRetryPending)
     }
 
     @Test
@@ -210,7 +259,7 @@ class RadioPlaybackServiceConnectionErrorTest {
         val notificationBeforeRetry = shadowOf(service).lastForegroundNotification
 
         assertTrue(service.playbackSnapshot.value.isRetryPending)
-        shadowOf(Looper.getMainLooper()).idleFor(2_000L, TimeUnit.MILLISECONDS)
+        shadowOf(Looper.getMainLooper()).idleFor(200L, TimeUnit.MILLISECONDS)
 
         assertNotSame(notificationBeforeRetry, shadowOf(service).lastForegroundNotification)
         assertFalse(service.playbackSnapshot.value.isRetryPending)

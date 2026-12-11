@@ -25,7 +25,7 @@ notification skip ──switchToAdjacentStation──┴────────
 - Process-death resume from `PlaybackStateStore`, only when the player is `STATE_IDLE` — ADR-0021. `onStartCommand` always calls `super` first (Media3 self-starts / media buttons); `onUpdateNotification` is a no-op so Media3 doesn't race `PlayerNotificationManager` — ADR-0056.
 - `PlaybackRequest` (`stationName`, `streamUrl`, `customIcon`, `knownHls`; `PlaybackRequest.of(station)` / `.of(name, url, lookedUpStation)`) is the one value `startPlayback()`/`applyPlayback()` take; all per-stream state is on the pure `playback/PlaybackSession` — ADR-0022.
 - Entry points and `PlayOrigin` click counting — ADR-0023. `radioBrowserUuid` and the `isHls` hint are resolved in `onStartCommand` via `repository.getStationByUrl()`, since `PlaybackCommands` only carries name/URL strings; Android Auto passes `station.isHls`/uuid straight from in-memory `cachedStations`.
-- Reconnect: capped exponential backoff keyed by attempt id — ADR-0025.
+- Reconnect attempts run for up to 5 minutes from the first consecutive failure; exponential backoff starts at 200 ms and is capped at 15 seconds. A validated default-network event immediately accelerates a pending retry (or retries an idle player), cancelling any scheduled delay. Backoff and the retry window reset after 30 seconds of actual playback; retries are keyed by attempt id — ADR-0071.
 - `startForegroundWithNotification()` returns `Boolean`; `false` = give up — ADR-0026.
 
 ## PlaybackController seam

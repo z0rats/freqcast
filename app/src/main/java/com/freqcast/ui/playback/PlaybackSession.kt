@@ -14,7 +14,7 @@ sealed class RetryDecision {
         val attemptId: Long,
     ) : RetryDecision()
 
-    /** Retries exhausted or a non-retryable error: the session has already marked itself broken; the caller stops playback. */
+    /** A non-retryable error: the session has already marked itself broken; the caller stops playback. */
     object GiveUp : RetryDecision()
 
     object NoAction : RetryDecision()
@@ -22,7 +22,7 @@ sealed class RetryDecision {
 
 /**
  * All of [com.freqcast.ui.RadioPlaybackService]'s per-stream state and the rules that change it:
- * which station is playing, the reconnection state machine (retry count, capped exponential
+ * which station is playing, the reconnection state machine (capped exponential
  * backoff, a monotonic attempt id that invalidates a scheduled retry once a newer
  * [onPlaybackStarted] - a fresh play, or a station switch - has superseded it), and the two
  * connection-error signals the UI reads ([connectionErrorAt], [isConnectionBroken]). The service
@@ -32,6 +32,7 @@ sealed class RetryDecision {
  */
 class PlaybackSession(
     private val clock: () -> Long = System::currentTimeMillis,
+    private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     /**
      * The station currently playing, or the last one played. Deliberately survives [onStopped]:
@@ -42,7 +43,7 @@ class PlaybackSession(
         private set
 
     /**
-     * Timestamp of the last connection failure (recorder I/O error, or retries exhausted), or null
+     * Timestamp of the last connection failure (recorder I/O error or non-retryable player error), or null
      * if none has happened yet. Never reset back to null - consumers react to the value
      * *changing*, since a new failure simply overwrites it (drives a one-shot Toast).
      */
@@ -57,14 +58,16 @@ class PlaybackSession(
     var isConnectionBroken: Boolean = false
         private set
 
-    /** True while a retry is pending after a network error (drives the "reconnecting" notification text). */
+    /** True while waiting for a retry (drives the "reconnecting" notification text). */
     var isPendingRetry: Boolean = false
         private set
 
     /** Whether a stream is active for retry purposes - false before the first play and after [onStopped]. */
     private var isActive = false
     private var currentAttemptId = 0L
-    private var retryCount = 0
+    private var retryBackoffAttempt = 0
+    private var stablePlaybackStartedAtMs: Long? = null
+    private var retryWindowStartedAtMs: Long? = null
 
     /** The active stream's URL, for display use (e.g. the widget) - null once stopped. */
     fun activeStreamUrlOrNull(): String? = currentRequest?.streamUrl?.takeIf { isActive }
@@ -79,18 +82,38 @@ class PlaybackSession(
         isActive = true
         isPendingRetry = false
         isConnectionBroken = false
-        if (!isRetry) retryCount = 0
+        stablePlaybackStartedAtMs = null
+        if (!isRetry) {
+            retryBackoffAttempt = 0
+            retryWindowStartedAtMs = null
+        }
         return currentAttemptId
     }
 
-    /** Call when the stream loads successfully, to give a future failure a fresh retry budget. */
-    fun onPlaybackSucceeded() {
-        retryCount = 0
+    /**
+     * Tracks actual playback, not merely a stream reaching READY. A brief successful connection
+     * must not reset the backoff before the stream proves stable.
+     */
+    fun onIsPlayingChanged(isPlaying: Boolean): Boolean {
+        if (isPlaying) {
+            if (stablePlaybackStartedAtMs == null) stablePlaybackStartedAtMs = monotonicClock()
+            return false
+        } else {
+            return finishStablePlaybackPeriod()
+        }
+    }
+
+    /** Resets retry state after sustained playback if the delayed callback still belongs to this attempt. */
+    fun onPlaybackStable(attemptId: Long): Boolean {
+        if (attemptId != currentAttemptId || !isActive) return false
+        return finishStablePlaybackPeriod()
     }
 
     /** Decides how to react to a player error. */
     fun onPlaybackError(error: PlaybackException): RetryDecision {
+        finishStablePlaybackPeriod()
         if (!isRetryableNetworkError(error)) return giveUp()
+        if (!isActive) return RetryDecision.NoAction
         return scheduleRetry()
     }
 
@@ -99,6 +122,7 @@ class PlaybackSession(
      * directly; the Android network callback may never fire if the station server alone failed.
      */
     fun onRecorderError(): RetryDecision {
+        finishStablePlaybackPeriod()
         connectionErrorAt = clock()
         if (!isActive) return RetryDecision.NoAction
         return scheduleRetry()
@@ -106,6 +130,7 @@ class PlaybackSession(
 
     /** A live stream may end without a player error (for example, an upstream closes cleanly). */
     fun onPlaybackEnded(): RetryDecision {
+        finishStablePlaybackPeriod()
         if (!isActive || isPendingRetry) return RetryDecision.NoAction
         return scheduleRetry()
     }
@@ -113,11 +138,25 @@ class PlaybackSession(
     /** Decides how to react to the network coming back, given whether the player is currently idle. */
     fun onNetworkAvailable(isPlayerIdle: Boolean): RetryDecision {
         if (!isActive) return RetryDecision.NoAction
+        if (retryWindowRemainingMs() == 0L) return giveUp()
         if (isPendingRetry) return RetryDecision.RetryNow(currentAttemptId)
         if (!isPlayerIdle) return RetryDecision.NoAction
-        if (retryCount >= MAX_RETRY_COUNT) return giveUp()
-        retryCount++
+        startRetryWindowIfNeeded()
+        advanceRetryBackoff()
         return RetryDecision.RetryNow(currentAttemptId)
+    }
+
+    /** Remaining time in the current continuous-failure retry window, or null before a failure. */
+    fun retryWindowRemainingMs(): Long? {
+        val startedAtMs = retryWindowStartedAtMs ?: return null
+        return (MAX_RETRY_WINDOW_MS - (monotonicClock() - startedAtMs)).coerceAtLeast(0L)
+    }
+
+    /** Gives up when a scheduled retry reaches the end of its window; stale callbacks are ignored. */
+    fun onRetryWindowExpired(attemptId: Long): RetryDecision {
+        if (attemptId != currentAttemptId || !isActive) return RetryDecision.NoAction
+        if (retryWindowRemainingMs() != 0L) return RetryDecision.NoAction
+        return giveUp()
     }
 
     /** Returns the request to replay for [attemptId], or null if a newer attempt (or a stop) has since superseded it. */
@@ -133,32 +172,57 @@ class PlaybackSession(
     fun onStopped() {
         currentAttemptId++
         isActive = false
-        retryCount = 0
+        retryBackoffAttempt = 0
         isPendingRetry = false
+        stablePlaybackStartedAtMs = null
+        retryWindowStartedAtMs = null
     }
 
     private fun giveUp(): RetryDecision {
         connectionErrorAt = clock()
         isConnectionBroken = true
+        isPendingRetry = false
         return RetryDecision.GiveUp
     }
 
     private fun scheduleRetry(): RetryDecision {
         if (isPendingRetry) return RetryDecision.NoAction
-        if (retryCount >= MAX_RETRY_COUNT) return giveUp()
-        retryCount++
+        startRetryWindowIfNeeded()
+        val remainingMs = retryWindowRemainingMs() ?: return giveUp()
+        if (remainingMs == 0L) return giveUp()
+        val delayMs = minOf(retryDelayMs(advanceRetryBackoff()), remainingMs)
         isPendingRetry = true
-        return RetryDecision.RetryAfter(retryDelayMs(retryCount), currentAttemptId)
+        return RetryDecision.RetryAfter(delayMs, currentAttemptId)
+    }
+
+    private fun startRetryWindowIfNeeded() {
+        if (retryWindowStartedAtMs == null) retryWindowStartedAtMs = monotonicClock()
+    }
+
+    private fun advanceRetryBackoff(): Int {
+        retryBackoffAttempt = (retryBackoffAttempt + 1).coerceAtMost(MAX_BACKOFF_ATTEMPT)
+        return retryBackoffAttempt
+    }
+
+    private fun finishStablePlaybackPeriod(): Boolean {
+        val startedAtMs = stablePlaybackStartedAtMs ?: return false
+        stablePlaybackStartedAtMs = null
+        if (monotonicClock() - startedAtMs < STABLE_PLAYBACK_RESET_MS) return false
+        retryBackoffAttempt = 0
+        retryWindowStartedAtMs = null
+        return true
     }
 
     companion object {
-        private const val MAX_RETRY_COUNT = 5
-        private const val BASE_RETRY_DELAY_MS = 2_000L
-        private const val MAX_RETRY_DELAY_MS = 30_000L
+        private const val MAX_BACKOFF_ATTEMPT = 8
+        private const val BASE_RETRY_DELAY_MS = 200L
+        private const val MAX_RETRY_DELAY_MS = 15_000L
+        private const val MAX_RETRY_WINDOW_MS = 5 * 60_000L
+        internal const val STABLE_PLAYBACK_RESET_MS = 30_000L
 
-        /** Exponential backoff (2s, 4s, 8s, 16s, capped at 30s) for the given 1-based retry attempt. */
+        /** Exponential backoff (200ms, doubling per attempt, then capped at 15s) for a 1-based retry attempt. */
         internal fun retryDelayMs(attempt: Int): Long {
-            val delay = BASE_RETRY_DELAY_MS * (1L shl (attempt - 1).coerceIn(0, 4))
+            val delay = BASE_RETRY_DELAY_MS * (1L shl (attempt - 1).coerceIn(0, MAX_BACKOFF_ATTEMPT - 1))
             return delay.coerceAtMost(MAX_RETRY_DELAY_MS)
         }
 

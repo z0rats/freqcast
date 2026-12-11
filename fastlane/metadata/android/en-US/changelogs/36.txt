@@ -1,0 +1,3 @@
+🎛️ Choose whether the mini-player appears on the main screen.
+📶 Playback retries for up to 5 minutes and retries immediately when internet access returns.
+⏱️ Retry delays start at 200 ms and back off to 15 seconds.

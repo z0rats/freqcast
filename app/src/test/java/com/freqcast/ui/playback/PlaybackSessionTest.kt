@@ -18,11 +18,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29])
 class PlaybackSessionTest {
     private var now = 1_000L
+    private var elapsedMs = 10_000L
     private lateinit var session: PlaybackSession
 
     @Before
     fun setup() {
-        session = PlaybackSession(clock = { now })
+        session = PlaybackSession(clock = { now }, monotonicClock = { elapsedMs })
     }
 
     private fun playbackException(errorCode: Int) = PlaybackException("test", null, errorCode)
@@ -32,21 +33,17 @@ class PlaybackSessionTest {
         knownHls: Boolean? = false,
     ) = PlaybackRequest(stationName = "Test FM", streamUrl = url, customIcon = null, knownHls = knownHls)
 
-    private fun exhaustRetries() {
-        repeat(5) {
-            assertTrue(session.onPlaybackError(playbackException(2000)) is RetryDecision.RetryAfter)
-            session.onPlaybackStarted(request(), isRetry = true)
-        }
-    }
-
     @Test
-    fun `retryDelayMs doubles per attempt and caps at 30s`() {
-        assertEquals(2_000L, PlaybackSession.retryDelayMs(1))
-        assertEquals(4_000L, PlaybackSession.retryDelayMs(2))
-        assertEquals(8_000L, PlaybackSession.retryDelayMs(3))
-        assertEquals(16_000L, PlaybackSession.retryDelayMs(4))
-        assertEquals(30_000L, PlaybackSession.retryDelayMs(5)) // uncapped would be 32s
-        assertEquals(30_000L, PlaybackSession.retryDelayMs(10))
+    fun `retryDelayMs doubles from 200ms per attempt and caps at 15s`() {
+        assertEquals(200L, PlaybackSession.retryDelayMs(1))
+        assertEquals(400L, PlaybackSession.retryDelayMs(2))
+        assertEquals(800L, PlaybackSession.retryDelayMs(3))
+        assertEquals(1_600L, PlaybackSession.retryDelayMs(4))
+        assertEquals(3_200L, PlaybackSession.retryDelayMs(5))
+        assertEquals(6_400L, PlaybackSession.retryDelayMs(6))
+        assertEquals(12_800L, PlaybackSession.retryDelayMs(7))
+        assertEquals(15_000L, PlaybackSession.retryDelayMs(8))
+        assertEquals(15_000L, PlaybackSession.retryDelayMs(10))
     }
 
     @Test
@@ -78,7 +75,7 @@ class PlaybackSessionTest {
         val attemptId = session.onPlaybackStarted(request())
 
         val first = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
-        assertEquals(2_000L, first.delayMs)
+        assertEquals(200L, first.delayMs)
         assertEquals(attemptId, first.attemptId)
         assertTrue(session.isPendingRetry)
         // Backing off isn't a failure yet - neither error signal fires.
@@ -91,15 +88,20 @@ class PlaybackSessionTest {
 
         session.onPlaybackStarted(request(), isRetry = true)
         val second = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
-        assertEquals(4_000L, second.delayMs)
+        assertEquals(400L, second.delayMs)
     }
 
     @Test
-    fun `onPlaybackError gives up after five consecutive retryable errors`() {
+    fun `onPlaybackError keeps retrying with capped backoff after repeated failures`() {
         session.onPlaybackStarted(request())
-        exhaustRetries()
-        assertEquals(RetryDecision.GiveUp, session.onPlaybackError(playbackException(2000)))
-        assertTrue(session.isConnectionBroken)
+
+        repeat(12) { index ->
+            val retry = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
+
+            assertEquals(PlaybackSession.retryDelayMs(index + 1), retry.delayMs)
+            assertFalse(session.isConnectionBroken)
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
     }
 
     @Test
@@ -130,27 +132,68 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun `onPlaybackSucceeded gives a future failure a fresh retry budget`() {
+    fun `brief playback does not reset retry backoff`() {
         session.onPlaybackStarted(request())
-        exhaustRetries()
+        repeat(3) {
+            session.onPlaybackError(playbackException(2000))
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
 
-        session.onPlaybackSucceeded()
+        session.onIsPlayingChanged(isPlaying = true)
+        elapsedMs += 29_999L
+        session.onIsPlayingChanged(isPlaying = false)
 
-        assertTrue(session.onPlaybackError(playbackException(2000)) is RetryDecision.RetryAfter)
+        assertEquals(1_600L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
+        assertEquals(5 * 60_000L - 29_999L, session.retryWindowRemainingMs())
     }
 
     @Test
-    fun `a fresh non-retry play resets the retry budget but a retry play does not`() {
+    fun `30 seconds of actual playback resets retry backoff`() {
         session.onPlaybackStarted(request())
-        exhaustRetries()
+        repeat(5) {
+            session.onPlaybackError(playbackException(2000))
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
 
-        // Retrying the same stream keeps the accumulated count.
+        session.onIsPlayingChanged(isPlaying = true)
+        elapsedMs += 30_000L
+        session.onIsPlayingChanged(isPlaying = false)
+
+        assertNull(session.retryWindowRemainingMs())
+        assertEquals(200L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
+    }
+
+    @Test
+    fun `retry window stops scheduling attempts after five minutes`() {
+        session.onPlaybackStarted(request())
+        val first = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
+        assertEquals(200L, first.delayMs)
+
         session.onPlaybackStarted(request(), isRetry = true)
-        assertEquals(RetryDecision.GiveUp, session.onPlaybackError(playbackException(2000)))
+        elapsedMs += 5 * 60_000L - 100L
+        val lastScheduled = session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter
+        assertEquals(100L, lastScheduled.delayMs)
 
-        // A fresh, non-retry play (e.g. the user picked a new station) resets it.
+        elapsedMs += lastScheduled.delayMs
+        assertEquals(RetryDecision.GiveUp, session.onRetryWindowExpired(lastScheduled.attemptId))
+        assertTrue(session.isConnectionBroken)
+        assertFalse(session.isPendingRetry)
+    }
+
+    @Test
+    fun `a fresh play resets backoff but retrying the same stream preserves it`() {
+        session.onPlaybackStarted(request())
+        repeat(5) {
+            session.onPlaybackError(playbackException(2000))
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
+        assertEquals(6_400L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
+
+        session.onPlaybackStarted(request(), isRetry = true)
+        assertEquals(12_800L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
+
         session.onPlaybackStarted(request("https://example.com/other-stream"))
-        assertTrue(session.onPlaybackError(playbackException(2000)) is RetryDecision.RetryAfter)
+        assertEquals(200L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
     }
 
     @Test
@@ -203,7 +246,7 @@ class PlaybackSessionTest {
 
         val decision = session.onRecorderError()
 
-        assertEquals(RetryDecision.RetryAfter(2_000L, 1L), decision)
+        assertEquals(RetryDecision.RetryAfter(200L, 1L), decision)
         assertEquals(now, session.connectionErrorAt)
         assertTrue(session.isPendingRetry)
         assertFalse(session.isConnectionBroken)
@@ -213,7 +256,7 @@ class PlaybackSessionTest {
     fun `onPlaybackEnded schedules a retry and ignores duplicate end signals while pending`() {
         val attemptId = session.onPlaybackStarted(request())
 
-        assertEquals(RetryDecision.RetryAfter(2_000L, attemptId), session.onPlaybackEnded())
+        assertEquals(RetryDecision.RetryAfter(200L, attemptId), session.onPlaybackEnded())
         assertEquals(RetryDecision.NoAction, session.onPlaybackEnded())
     }
 
@@ -226,7 +269,7 @@ class PlaybackSessionTest {
 
         assertEquals(RetryDecision.RetryNow(attemptId), decision)
         session.onPlaybackStarted(request(), isRetry = true)
-        assertEquals(4_000L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
+        assertEquals(400L, (session.onPlaybackError(playbackException(2000)) as RetryDecision.RetryAfter).delayMs)
     }
 
     @Test
@@ -260,10 +303,23 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun `onNetworkAvailable gives up once the retry budget is exhausted`() {
+    fun `onNetworkAvailable still retries after repeated failures`() {
         session.onPlaybackStarted(request())
-        exhaustRetries()
-        assertEquals(RetryDecision.GiveUp, session.onNetworkAvailable(isPlayerIdle = true))
-        assertTrue(session.isConnectionBroken)
+        repeat(12) {
+            session.onPlaybackError(playbackException(2000))
+            session.onPlaybackStarted(request(), isRetry = true)
+        }
+
+        assertTrue(session.onNetworkAvailable(isPlayerIdle = true) is RetryDecision.RetryNow)
+        assertFalse(session.isConnectionBroken)
+    }
+
+    @Test
+    fun `retryable errors after an explicit stop do not schedule another retry`() {
+        session.onPlaybackStarted(request())
+        session.onStopped()
+
+        assertEquals(RetryDecision.NoAction, session.onPlaybackError(playbackException(2000)))
+        assertFalse(session.isPendingRetry)
     }
 }

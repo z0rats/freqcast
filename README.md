@@ -30,7 +30,7 @@ Freqcast lets you paste the station's website instead. It first checks Radio Bro
 - ➕ **Paste a station website instead of hunting for a stream URL** — Freqcast automatically discovers and verifies the playable stream whenever possible
 - 🔎 **Discover stations** — search the Radio Browser directory by name, genre (with offline tag autocomplete), country, language, or "near me", and add results straight to your library
 - 🎁 Starts you off with a handful of curated stations — swipe any of them away if they're not your taste
-- 🔁 Background playback with automatic reconnect
+- 🔁 Background playback retries network interruptions for up to 5 minutes, with backoff starting at 200 ms and capped at 15 seconds
 - ⏪ Timeshift for compatible streams, and export the last few minutes as an audio clip to share (MP3/AAC streams)
 - 🎶 Live ICY metadata
 - 😴 Sleep timer and multiple wake-up alarms

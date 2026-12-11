@@ -196,6 +196,10 @@ class RadioPlaybackService : MediaLibraryService() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var scheduledRetry: Runnable? = null
+    private var retryWindowTimeout: Runnable? = null
+    private var stablePlaybackReset: Runnable? = null
+    private var currentPlaybackAttemptId = 0L
     private val sleepTimer = SleepTimerController(mainHandler) { stopPlayback() }
     private val binder = LocalBinder()
 
@@ -482,6 +486,13 @@ class RadioPlaybackService : MediaLibraryService() {
                                 val mediaId = p?.currentMediaItem?.mediaId?.take(50)
                                 val state = p?.playbackState
                                 Log.d(TAG, "onIsPlayingChanged: isPlaying=$isPlaying, state=$state, mediaId=$mediaId")
+                                if (isPlaying) {
+                                    session.onIsPlayingChanged(true)
+                                    scheduleStablePlaybackReset()
+                                } else {
+                                    cancelStablePlaybackReset()
+                                    if (session.onIsPlayingChanged(false)) cancelRetryWindowTimeout()
+                                }
                                 notificationManager?.invalidate()
                                 refreshSnapshot()
                             }
@@ -498,10 +509,6 @@ class RadioPlaybackService : MediaLibraryService() {
                                 Log.d(TAG, "onPlaybackStateChanged: $stateStr")
                                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) {
                                     notificationManager?.invalidate()
-                                }
-                                if (playbackState == Player.STATE_READY) {
-                                    // Stream loaded successfully: give future failures a fresh retry budget.
-                                    session.onPlaybackSucceeded()
                                 }
                                 if (playbackState == Player.STATE_ENDED) {
                                     onPlaybackEnded()
@@ -677,7 +684,12 @@ class RadioPlaybackService : MediaLibraryService() {
         val streamUrl = request.streamUrl
         val isHls = isHlsUrl(streamUrl, request.knownHls)
         Log.d(TAG, "applyPlayback: isHls=$isHls, url=${streamUrl.take(60)}, isRetry=$isRetry")
+        cancelScheduledRetry()
+        cancelStablePlaybackReset()
+        if (!isRetry) cancelRetryWindowTimeout()
         val attemptId = session.onPlaybackStarted(request, isRetry)
+        currentPlaybackAttemptId = attemptId
+        if (isRetry) scheduleRetryWindowTimeout(attemptId)
         playbackStateStore.save(request.stationName, streamUrl)
         timeshift.stop()
         registerNetworkCallback()
@@ -829,13 +841,35 @@ class RadioPlaybackService : MediaLibraryService() {
     private fun registerNetworkCallback() {
         if (networkCallback != null) return
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        networkCallback =
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    mainHandler.post { tryResumePlaybackAfterNetworkRestored() }
+        val callback = createNetworkCallback()
+        networkCallback = callback
+        cm.registerDefaultNetworkCallback(callback)
+    }
+
+    /** Internal so tests can drive capability transitions without Robolectric's network dispatcher. */
+    internal fun createNetworkCallback(): ConnectivityManager.NetworkCallback {
+        var validatedDefaultNetwork: Network? = null
+        return object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities,
+            ) {
+                val hasValidatedInternet =
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (hasValidatedInternet) {
+                    if (validatedDefaultNetwork == network) return
+                    validatedDefaultNetwork = network
+                    mainHandler.post { tryResumePlaybackAfterNetworkRestored(networkValidated = true) }
+                } else if (validatedDefaultNetwork == network) {
+                    validatedDefaultNetwork = null
                 }
             }
-        cm.registerDefaultNetworkCallback(networkCallback!!)
+
+            override fun onLost(network: Network) {
+                if (validatedDefaultNetwork == network) validatedDefaultNetwork = null
+            }
+        }
     }
 
     private fun unregisterNetworkCallback() {
@@ -851,8 +885,8 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /** Internal (not private) so Robolectric tests can drive it directly - see [handlePlayerError]'s doc. */
-    internal fun tryResumePlaybackAfterNetworkRestored() {
-        if (!isNetworkAvailable(this)) return
+    internal fun tryResumePlaybackAfterNetworkRestored(networkValidated: Boolean = isNetworkAvailable(this)) {
+        if (!networkValidated) return
         val p = player ?: return
         handleRetryDecision(session.onNetworkAvailable(isPlayerIdle = p.playbackState == Player.STATE_IDLE))
     }
@@ -867,18 +901,30 @@ class RadioPlaybackService : MediaLibraryService() {
     private fun handleRetryDecision(decision: RetryDecision) {
         when (decision) {
             is RetryDecision.RetryNow -> {
+                cancelScheduledRetry()
+                scheduleRetryWindowTimeout(decision.attemptId)
                 attemptScheduledRetry(decision.attemptId)
             }
 
             is RetryDecision.RetryAfter -> {
                 Log.d(TAG, "handleRetryDecision: retryable network error, retry in ${decision.delayMs}ms")
+                cancelScheduledRetry()
+                scheduleRetryWindowTimeout(decision.attemptId)
                 notificationManager?.invalidate()
-                mainHandler.postDelayed({ attemptScheduledRetry(decision.attemptId) }, decision.delayMs)
+                val retry =
+                    Runnable {
+                        scheduledRetry = null
+                        attemptScheduledRetry(decision.attemptId)
+                    }
+                scheduledRetry = retry
+                mainHandler.postDelayed(retry, decision.delayMs)
             }
 
             RetryDecision.GiveUp -> {
-                // session already marked itself broken and stamped connectionErrorAt.
-                Log.d(TAG, "handleRetryDecision: retry limit reached, giving up")
+                // Session marked itself broken and stamped connectionErrorAt.
+                Log.d(TAG, "handleRetryDecision: retry policy ended, giving up")
+                cancelRetryWindowTimeout()
+                cancelStablePlaybackReset()
                 stopPlayback()
             }
 
@@ -894,6 +940,9 @@ class RadioPlaybackService : MediaLibraryService() {
 
     fun stopPlayback() {
         cancelSleepTimer()
+        cancelScheduledRetry()
+        cancelRetryWindowTimeout()
+        cancelStablePlaybackReset()
         session.onStopped()
         playbackStateStore.clear()
         unregisterNetworkCallback()
@@ -1068,8 +1117,59 @@ class RadioPlaybackService : MediaLibraryService() {
      * station's name/icon.
      */
     private fun attemptScheduledRetry(attemptId: Long) {
+        val expiration = session.onRetryWindowExpired(attemptId)
+        if (expiration != RetryDecision.NoAction) {
+            handleRetryDecision(expiration)
+            return
+        }
         val request = session.attemptRetry(attemptId) ?: return
         startPlayback(request, isRetry = true)
+    }
+
+    private fun scheduleRetryWindowTimeout(attemptId: Long) {
+        cancelRetryWindowTimeout()
+        val delayMs = session.retryWindowRemainingMs() ?: return
+        val timeout =
+            Runnable {
+                retryWindowTimeout = null
+                val decision = session.onRetryWindowExpired(attemptId)
+                if (decision == RetryDecision.NoAction && session.attemptRetry(attemptId) != null) {
+                    scheduleRetryWindowTimeout(attemptId)
+                } else {
+                    handleRetryDecision(decision)
+                }
+            }
+        retryWindowTimeout = timeout
+        mainHandler.postDelayed(timeout, delayMs)
+    }
+
+    private fun cancelScheduledRetry() {
+        scheduledRetry?.let(mainHandler::removeCallbacks)
+        scheduledRetry = null
+    }
+
+    private fun cancelRetryWindowTimeout() {
+        retryWindowTimeout?.let(mainHandler::removeCallbacks)
+        retryWindowTimeout = null
+    }
+
+    private fun scheduleStablePlaybackReset() {
+        if (stablePlaybackReset != null) return
+        val attemptId = currentPlaybackAttemptId
+        val reset =
+            Runnable {
+                stablePlaybackReset = null
+                if (player?.isPlaying == true && session.onPlaybackStable(attemptId)) {
+                    cancelRetryWindowTimeout()
+                }
+            }
+        stablePlaybackReset = reset
+        mainHandler.postDelayed(reset, PlaybackSession.STABLE_PLAYBACK_RESET_MS)
+    }
+
+    private fun cancelStablePlaybackReset() {
+        stablePlaybackReset?.let(mainHandler::removeCallbacks)
+        stablePlaybackReset = null
     }
 
     /**
@@ -1092,6 +1192,9 @@ class RadioPlaybackService : MediaLibraryService() {
 
     private fun releasePlayer() {
         cancelSleepTimer()
+        cancelScheduledRetry()
+        cancelRetryWindowTimeout()
+        cancelStablePlaybackReset()
         session.onStopped()
         unregisterNetworkCallback()
         timeshift.stop()

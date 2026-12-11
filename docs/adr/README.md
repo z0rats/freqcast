@@ -56,7 +56,7 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0022](0022-playback-session-pure-state-machine.md) | Per-stream state lives in a pure `PlaybackSession`, not in the service | playback |
 | [0023](0023-playback-commands-single-entry.md) | Every unbound caller starts/stops playback through `PlaybackCommands` | playback |
 | [0024](0024-playback-controller-seam.md) | Playback UI binds through a narrow `PlaybackController` with one pure toggle decision | playback / ui |
-| [0025](0025-capped-retry-backoff.md) | Reconnect with capped exponential backoff, keyed by attempt id | playback |
+| [0025](0025-capped-retry-backoff.md) | Superseded by ADR-0070; was capped retries keyed by attempt id | playback |
 | [0026](0026-start-foreground-may-fail.md) | `startForegroundWithNotification()` can fail and returns `Boolean` | playback |
 | [0027](0027-notification-skip-navigates-stations.md) | Notification skip buttons navigate the station list | playback |
 | [0028](0028-media-library-service-for-android-auto.md) | Android Auto via `MediaLibraryService`; taps go through a reentrant `applyPlayback()` | playback / Auto |
@@ -101,3 +101,5 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0067](0067-list-grid-switch-is-a-crossfade.md) | The list/grid morph stays, and Settings can turn it off | ui / main screen |
 | [0068](0068-continuous-timeshift-ring-buffer.md) | Keep progressive radio playback continuous with a bounded ring buffer | playback |
 | [0069](0069-main-screen-mini-player-visibility.md) | Mini-player visibility is a user preference | ui / main screen |
+| [0070](0070-persistent-reconnect.md) | Superseded by ADR-0071; was unbounded reconnect attempts | playback |
+| [0071](0071-bounded-reconnect-window.md) | Limit reconnect attempts to five minutes with a 15-second backoff cap | playback |
