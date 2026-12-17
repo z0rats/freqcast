@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.freqcast.R
 import com.freqcast.data.AppDatabase
 import com.freqcast.data.RadioStation
+import com.freqcast.ui.playback.PlaybackStateStore
 import com.freqcast.ui.playback.RadioBrowseTree
 import com.freqcast.util.StationNavigator
 import com.google.common.util.concurrent.ListenableFuture
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +27,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.ExecutionException
 
 /**
  * Covers the Android Auto / Assistant browse tree end to end: the station list surfaces as
@@ -152,6 +155,8 @@ class RadioPlaybackServiceAutoTest {
         service.switchToAdjacentStation(StationNavigator::previous)
         service.switchToAdjacentStation(StationNavigator::previous)
         awaitStationName(service, "Classical FM")
+
+        assertPlaybackResumption(service)
     }
 
     private fun awaitStationName(
@@ -174,17 +179,7 @@ class RadioPlaybackServiceAutoTest {
      */
     private fun assertLibrarySessionCallback(service: RadioPlaybackService) {
         val callback = service.librarySessionCallback
-        val browser =
-            MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-                "com.google.android.projection.gearhead",
-                0,
-                0,
-                0,
-                0,
-                false,
-                Bundle.EMPTY,
-                false,
-            )
+        val browser = gearheadBrowser()
         val session = service.onGetSession(browser)!!
 
         val root = callback.onGetLibraryRoot(session, browser, null).get().value!!
@@ -251,6 +246,68 @@ class RadioPlaybackServiceAutoTest {
                 .toString(),
         )
     }
+
+    /**
+     * System playback resumption (Android Auto's automatic play, a headset play key). Metadata-only
+     * must not restart the stream. After an explicit stop the in-progress record is gone and the
+     * last station still resumes. A URL that is no longer in the library does not start.
+     */
+    private fun assertPlaybackResumption(service: RadioPlaybackService) {
+        val callback = service.librarySessionCallback
+        val browser = gearheadBrowser()
+        val session = service.onGetSession(browser)!!
+        val classical = "https://example.com/classical.m3u8"
+        val store = PlaybackStateStore(service)
+
+        val metadata = awaitFuture(callback.onPlaybackResumption(session, browser, false))
+        assertEquals(classical, metadata.mediaItems.single().mediaId)
+        assertEquals(
+            "Classical FM",
+            metadata.mediaItems
+                .single()
+                .mediaMetadata.title
+                .toString(),
+        )
+        assertEquals(classical, service.getPlayer()?.currentMediaItem?.mediaId)
+        assertTrue(service.getPlayer()?.playWhenReady == true)
+
+        service.stopPlayback()
+        assertNull(store.restore())
+        assertEquals(classical, store.lastPlayed()?.streamUrl)
+        assertTrue(service.getPlayer()?.playWhenReady != true)
+
+        val resumed = awaitFuture(callback.onPlaybackResumption(session, browser, true))
+        assertEquals(classical, resumed.mediaItems.single().mediaId)
+        assertEquals(classical, service.getPlayer()?.currentMediaItem?.mediaId)
+        assertTrue(service.getPlayer()?.playWhenReady == true)
+        assertTrue(service.absorbControllerSetMediaItems(resumed.mediaItems))
+        assertEquals(classical, service.getPlayer()?.currentMediaItem?.mediaId)
+        assertTrue(service.getPlayer()?.playbackState != Player.STATE_ENDED)
+
+        store.save(stationName = "Gone FM", streamUrl = "https://gone.example/stream")
+        store.clear()
+        val metadataOnly = runCatching { awaitFuture(callback.onPlaybackResumption(session, browser, false)) }
+        assertTrue(metadataOnly.exceptionOrNull() is ExecutionException)
+        assertTrue(metadataOnly.exceptionOrNull()?.cause is UnsupportedOperationException)
+        assertEquals(classical, service.getPlayer()?.currentMediaItem?.mediaId)
+
+        val playback = runCatching { awaitFuture(callback.onPlaybackResumption(session, browser, true)) }
+        assertTrue(playback.exceptionOrNull() is ExecutionException)
+        assertTrue(playback.exceptionOrNull()?.cause is UnsupportedOperationException)
+        assertTrue(service.getPlayer()?.currentMediaItem == null)
+    }
+
+    private fun gearheadBrowser(): MediaSession.ControllerInfo =
+        MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "com.google.android.projection.gearhead",
+            0,
+            0,
+            0,
+            0,
+            false,
+            Bundle.EMPTY,
+            false,
+        )
 
     /** `serviceScope.future` futures complete on the main looper after a real Room hop - idle it while waiting. */
     private fun <T> awaitFuture(

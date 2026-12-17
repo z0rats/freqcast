@@ -36,6 +36,8 @@ Android app (Kotlin, Jetpack Compose) for playing internet radio streams (HTTP/H
 - Main-screen search falls back to an inline Radio Browser search when empty — ADR-0030.
 - Main-screen mini-player visibility is configurable in Settings → General (default on); when off, the active list row/grid tile keeps a separate full-player entry point — ADR-0069, `docs/architecture/ui-layout.md`.
 - Progressive-stream timeshift uses a bounded ring buffer and recorder/EOF recovery is independent of connectivity callbacks — ADR-0068. Reconnect attempts run for up to 5 minutes, start at 200 ms, cap at 15 seconds, and reset after 30 seconds of actual playback; a validated default-network event triggers an immediate retry — ADR-0071. Playback, Android Auto, widget: `docs/architecture/playback.md`. Icons, theming, layout, drag-to-reorder, accessibility: `docs/architecture/ui-layout.md`. Shortcuts and alarms: `docs/architecture/alarms-and-shortcuts.md`.
+- Android Auto automatic playback, a headset play key, and the system resumption card start the last station still in the library, including after an explicit stop. Connecting the car does not start audio by itself — ADR-0072.
+- Settings → General can start the last station or one chosen station on a fresh open, only if the player is idle. Default off. Rotation does not start it again. Silent mode and Do Not Disturb that blocks media stay quiet; airplane mode follows the network check — ADR-0073.
 
 ## Localization
 

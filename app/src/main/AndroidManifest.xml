@@ -77,6 +77,16 @@
             </intent-filter>
         </service>
 
+        <!-- Stock Media3 resumption entry. Exported because the system delivers MEDIA_BUTTON
+             implicitly; the receiver ignores every other action (ADR-0072). -->
+        <receiver
+            android:name=".ui.playback.PlaybackResumptionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".widget.RadioWidgetReceiver"
             android:exported="false">

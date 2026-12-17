@@ -146,6 +146,13 @@
     <string name="settings_metered_warning">Предупреждение о мобильном интернете</string>
     <string name="settings_station_layout_animation">Анимация списка и сетки</string>
     <string name="settings_show_mini_player">Показывать мини-плеер на главном экране</string>
+    <string name="settings_play_on_launch">Включать при открытии</string>
+    <string name="settings_play_on_launch_off">Выкл.</string>
+    <string name="settings_play_on_launch_last">Последняя станция</string>
+    <string name="settings_play_on_launch_station">Конкретная станция</string>
+    <string name="settings_play_on_launch_removed">Станция удалена</string>
+    <string name="settings_play_on_launch_empty">Нет сохранённых станций</string>
+    <string name="settings_play_on_launch_message">Если ничего не играет, Freqcast включит выбранное при открытии. Поворот экрана и возврат в уже открытое приложение заново не запускают эфир. Беззвучный режим, «Не беспокоить» и режим полёта без сети оставляют тишину.</string>
     <string name="open_player">Открыть полный плеер</string>
     <string name="settings_timeshift_buffer_size">Размер буфера перемотки</string>
     <string name="settings_timeshift_buffer_size_value">%1$d МБ (~%2$d мин)</string>

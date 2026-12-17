@@ -107,6 +107,15 @@ class MainViewModel(
         }
     }
 
+    /** Like [loadStations], but returns the rows. Launch playback runs after curated seeding. */
+    suspend fun loadLibrary(): List<RadioStation> {
+        _animateStationLayout.value = settingsStore.animateStationLayout
+        _showMiniPlayer.value = settingsStore.showMiniPlayer
+        val stations = repository.getAllStations()
+        _stations.value = stations
+        return stations
+    }
+
     /** See [CuratedPackSeeder.seedIfNeeded]. Called once from [MainActivity]'s startup effect, before the first [loadStations]. */
     suspend fun seedCuratedStationsIfNeeded(context: Context) = curatedPackSeeder.seedIfNeeded(context)
 

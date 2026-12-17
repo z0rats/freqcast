@@ -20,6 +20,7 @@ object PlaybackCommands {
         data class Start(
             val stationName: String?,
             val streamUrl: String,
+            val countClick: Boolean = true,
         ) : Command
 
         data object Stop : Command
@@ -28,17 +29,20 @@ object PlaybackCommands {
     fun start(
         context: Context,
         station: RadioStation,
-    ) = start(context, station.name, station.streamUrl)
+        countClick: Boolean = true,
+    ) = start(context, station.name, station.streamUrl, countClick)
 
     /**
      * For callers that only hold a name/URL pair (widget state, alarms, `PlaybackActivity`'s intent
      * extras) - the service looks the full station up by [streamUrl] itself.
+     * [countClick] is false for app-launch playback, which is not a directory tap (ADR-0073).
      */
     fun start(
         context: Context,
         stationName: String?,
         streamUrl: String,
-    ) = ContextCompat.startForegroundService(context, startIntent(context, stationName, streamUrl))
+        countClick: Boolean = true,
+    ) = ContextCompat.startForegroundService(context, startIntent(context, stationName, streamUrl, countClick))
 
     fun stop(context: Context) = ContextCompat.startForegroundService(context, stopIntent(context))
 
@@ -46,10 +50,12 @@ object PlaybackCommands {
         context: Context,
         stationName: String?,
         streamUrl: String,
+        countClick: Boolean = true,
     ): Intent =
         Intent(context, RadioPlaybackService::class.java)
             .putExtra(EXTRA_STATION_NAME, stationName)
             .putExtra(EXTRA_STREAM_URL, streamUrl)
+            .putExtra(EXTRA_COUNT_CLICK, countClick)
 
     internal fun stopIntent(context: Context): Intent =
         Intent(context, RadioPlaybackService::class.java).setAction(ACTION_STOP)
@@ -58,10 +64,15 @@ object PlaybackCommands {
         if (intent == null) return null
         if (intent.action == ACTION_STOP) return Command.Stop
         val streamUrl = intent.getStringExtra(EXTRA_STREAM_URL) ?: return null
-        return Command.Start(intent.getStringExtra(EXTRA_STATION_NAME), streamUrl)
+        return Command.Start(
+            intent.getStringExtra(EXTRA_STATION_NAME),
+            streamUrl,
+            countClick = intent.getBooleanExtra(EXTRA_COUNT_CLICK, true),
+        )
     }
 
     private const val EXTRA_STATION_NAME = "station_name"
     private const val EXTRA_STREAM_URL = "stream_url"
+    private const val EXTRA_COUNT_CLICK = "count_click"
     private const val ACTION_STOP = "com.freqcast.action.STOP"
 }

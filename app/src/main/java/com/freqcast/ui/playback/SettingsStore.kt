@@ -58,6 +58,26 @@ class SettingsStore(
         get() = prefs.getBoolean(KEY_SHOW_MINI_PLAYER, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_MINI_PLAYER, value).apply()
 
+    fun launchPlaybackPreference(): LaunchPlaybackPreference {
+        val mode = LaunchPlaybackMode.fromStorage(prefs.getString(KEY_LAUNCH_PLAYBACK, null))
+        val stationId = prefs.getLong(KEY_LAUNCH_STATION_ID, NO_STATION_ID).takeIf { it != NO_STATION_ID }
+        return LaunchPlaybackPreference(mode, stationId)
+    }
+
+    /** [stationId] is kept only for [LaunchPlaybackMode.STATION]. Other modes drop a previous pin. */
+    fun setLaunchPlayback(
+        mode: LaunchPlaybackMode,
+        stationId: Long? = null,
+    ) {
+        val editor = prefs.edit().putString(KEY_LAUNCH_PLAYBACK, mode.storageKey)
+        if (mode == LaunchPlaybackMode.STATION && stationId != null) {
+            editor.putLong(KEY_LAUNCH_STATION_ID, stationId)
+        } else {
+            editor.remove(KEY_LAUNCH_STATION_ID)
+        }
+        editor.apply()
+    }
+
     /**
      * [com.freqcast.ui.theme.ThemeMode.storageKey]. Unknown values are read back as `dark`
      * by [com.freqcast.ui.theme.ThemeMode.fromStorage]. The settings UI writes `dark` only.
@@ -82,6 +102,9 @@ class SettingsStore(
         private const val KEY_STATION_LIST_IS_GRID = "station_list_is_grid"
         private const val KEY_ANIMATE_STATION_LAYOUT = "animate_station_layout"
         private const val KEY_SHOW_MINI_PLAYER = "show_mini_player"
+        private const val KEY_LAUNCH_PLAYBACK = "launch_playback"
+        private const val KEY_LAUNCH_STATION_ID = "launch_station_id"
+        private const val NO_STATION_ID = Long.MIN_VALUE
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_PALETTE = "theme_palette"
         private const val DEFAULT_THEME_MODE = "dark"

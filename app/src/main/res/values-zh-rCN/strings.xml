@@ -146,6 +146,13 @@
     <string name="settings_metered_warning">移动数据提醒</string>
     <string name="settings_station_layout_animation">列表与网格动画</string>
     <string name="settings_show_mini_player">在主屏幕显示迷你播放器</string>
+    <string name="settings_play_on_launch">打开应用时播放</string>
+    <string name="settings_play_on_launch_off">关闭</string>
+    <string name="settings_play_on_launch_last">上次的电台</string>
+    <string name="settings_play_on_launch_station">指定电台</string>
+    <string name="settings_play_on_launch_removed">电台已删除</string>
+    <string name="settings_play_on_launch_empty">没有已保存的电台</string>
+    <string name="settings_play_on_launch_message">如果当前没有在播放，打开应用时会开始播放所选内容。旋转屏幕或返回已打开的应用不会再次开始。静音、勿扰，以及没有网络的飞行模式会保持安静。</string>
     <string name="open_player">打开完整播放器</string>
     <string name="settings_timeshift_buffer_size">回放缓冲区大小</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB（约 %2$d 分钟）</string>

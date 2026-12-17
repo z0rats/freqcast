@@ -34,7 +34,8 @@ Freqcast lets you paste the station's website instead. It first checks Radio Bro
 - ⏪ Timeshift for compatible streams, and export the last few minutes as an audio clip to share (MP3/AAC streams)
 - 🎶 Live ICY metadata
 - 😴 Sleep timer and multiple wake-up alarms
-- 🏠 Home screen widget and Android Auto
+- 🏠 Home screen widget and Android Auto — with the car's automatic playback on, connecting starts the last station
+- ▶️ Optionally start the last station, or one you pick, when you open the app (Settings → General). Stays quiet in silent mode and Do Not Disturb
 - 🤖 Play or stop a saved station via Gemini and other AI assistants, without opening the app (Android 16+)
 - 📤 Import/export station lists (JSON, OPML, M3U, PLS) and share single stations
 - ↕️ Drag to reorder your station list; launcher shortcuts for your last-played and top stations

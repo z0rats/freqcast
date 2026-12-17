@@ -4,10 +4,10 @@ import android.content.Context
 
 /**
  * Persists the state the home screen widget (Glance, see `widget/RadioWidget`) needs to render:
- * which station is showing and whether it's currently playing. Separate from [PlaybackStateStore]
- * because that store's contract is "last STARTED station, cleared on explicit stop" (so it can
- * resume playback after a process death) — the widget instead wants to keep showing the last
- * station with a play affordance even after the user explicitly stops, rather than going blank.
+ * which station is showing and whether it's currently playing. Separate from [PlaybackStateStore]:
+ * its in-progress record is the last started station, cleared on explicit stop, so a process death
+ * can resume it ([PlaybackStateStore.lastPlayed] is a second record). The widget keeps showing the
+ * last station with a play affordance after the user stops, rather than going blank.
  */
 class WidgetStateStore(
     context: Context,

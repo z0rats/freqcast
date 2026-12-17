@@ -146,6 +146,13 @@
     <string name="settings_metered_warning">Mobile data warning</string>
     <string name="settings_station_layout_animation">Animate list and grid</string>
     <string name="settings_show_mini_player">Show mini-player on main screen</string>
+    <string name="settings_play_on_launch">Play when the app opens</string>
+    <string name="settings_play_on_launch_off">Off</string>
+    <string name="settings_play_on_launch_last">Last station</string>
+    <string name="settings_play_on_launch_station">A specific station</string>
+    <string name="settings_play_on_launch_removed">Station removed</string>
+    <string name="settings_play_on_launch_empty">No saved stations</string>
+    <string name="settings_play_on_launch_message">If nothing is already playing, Freqcast starts this when you open it. Turning the phone or coming back does not start it again. Silent mode, Do Not Disturb, and airplane mode without a network keep it quiet.</string>
     <string name="open_player">Open full player</string>
     <string name="settings_timeshift_buffer_size">Rewind buffer size</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB (~%2$d min)</string>

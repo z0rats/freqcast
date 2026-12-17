@@ -35,6 +35,16 @@ class PlaybackCommandsTest {
     }
 
     @Test
+    fun `a launch start does not count as a directory click`() {
+        val intent = PlaybackCommands.startIntent(context, "Jazz FM", "https://example.com/jazz", countClick = false)
+
+        assertEquals(
+            PlaybackCommands.Command.Start("Jazz FM", "https://example.com/jazz", countClick = false),
+            PlaybackCommands.parse(intent),
+        )
+    }
+
+    @Test
     fun `a stop intent parses as Stop`() {
         assertEquals(PlaybackCommands.Command.Stop, PlaybackCommands.parse(PlaybackCommands.stopIntent(context)))
     }

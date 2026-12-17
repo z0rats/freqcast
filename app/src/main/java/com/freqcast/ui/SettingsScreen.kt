@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -39,9 +40,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -54,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -72,7 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.freqcast.R
+import com.freqcast.data.RadioStation
 import com.freqcast.data.RadioStationRepository
+import com.freqcast.ui.playback.LaunchPlaybackMode
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
 import com.freqcast.ui.theme.FreqcastTheme
@@ -147,6 +153,7 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
     var bufferSizeMenuOpen by remember { mutableStateOf(false) }
+    var launchPlaybackOpen by remember { mutableStateOf(false) }
     val languageOptions = languageOptions()
     val currentLanguageTag =
         AppCompatDelegate
@@ -189,6 +196,7 @@ fun SettingsScreen(
     val onRestoreCuratedClick: () -> Unit = {
         coroutineScope.launch {
             val restored = viewModel.restoreCuratedStations(context)
+            viewModel.refreshLaunchStations()
             Toast
                 .makeText(context, context.getString(R.string.restore_curated_result, restored), Toast.LENGTH_SHORT)
                 .show()
@@ -204,6 +212,7 @@ fun SettingsScreen(
                         context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
                             ?: throw java.io.IOException("Cannot open file")
                     val result = viewModel.importStations(context, content)
+                    viewModel.refreshLaunchStations()
                     Toast
                         .makeText(
                             context,
@@ -215,6 +224,25 @@ fun SettingsScreen(
                 }
             }
         }
+
+    if (launchPlaybackOpen) {
+        LaunchPlaybackDialog(
+            uiState = uiState,
+            onDismiss = { launchPlaybackOpen = false },
+            onOff = {
+                viewModel.setLaunchPlaybackOff()
+                launchPlaybackOpen = false
+            },
+            onLast = {
+                viewModel.setLaunchPlaybackLast()
+                launchPlaybackOpen = false
+            },
+            onStation = { station ->
+                viewModel.setLaunchPlaybackStation(station)
+                launchPlaybackOpen = false
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -341,6 +369,20 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingsRow(
+                    icon = Icons.Filled.PlayArrow,
+                    title = stringResource(R.string.settings_play_on_launch),
+                    onClick = { launchPlaybackOpen = true },
+                    trailing = {
+                        Text(
+                            launchPlaybackLabel(uiState),
+                            color = glass_accent,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = glass_accent)
+                    },
+                )
+                RowDivider()
+                SettingsRow(
                     icon = Icons.Default.SignalCellularAlt,
                     title = stringResource(R.string.settings_metered_warning),
                     trailing = {
@@ -449,6 +491,106 @@ fun SettingsScreen(
             }
 
             AppVersionFooter(uiState = uiState)
+        }
+    }
+}
+
+@Composable
+private fun launchPlaybackLabel(uiState: SettingsUiState): String =
+    when (uiState.launchPlaybackMode) {
+        LaunchPlaybackMode.OFF -> {
+            stringResource(R.string.settings_play_on_launch_off)
+        }
+
+        LaunchPlaybackMode.LAST -> {
+            stringResource(R.string.settings_play_on_launch_last)
+        }
+
+        LaunchPlaybackMode.STATION -> {
+            uiState.launchStationName
+                ?: stringResource(
+                    if (uiState.launchStationsLoaded) {
+                        R.string.settings_play_on_launch_removed
+                    } else {
+                        R.string.settings_play_on_launch_station
+                    },
+                )
+        }
+    }
+
+@Composable
+private fun LaunchPlaybackDialog(
+    uiState: SettingsUiState,
+    onDismiss: () -> Unit,
+    onOff: () -> Unit,
+    onLast: () -> Unit,
+    onStation: (RadioStation) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_play_on_launch)) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.settings_play_on_launch_message),
+                    color = text_hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = Spacing.sm),
+                )
+                LaunchPlaybackChoice(
+                    label = stringResource(R.string.settings_play_on_launch_off),
+                    selected = uiState.launchPlaybackMode == LaunchPlaybackMode.OFF,
+                    onClick = onOff,
+                )
+                LaunchPlaybackChoice(
+                    label = stringResource(R.string.settings_play_on_launch_last),
+                    selected = uiState.launchPlaybackMode == LaunchPlaybackMode.LAST,
+                    onClick = onLast,
+                )
+                Text(
+                    stringResource(R.string.settings_play_on_launch_station),
+                    color = text_hint,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.xs),
+                )
+                if (uiState.launchStationsLoaded && uiState.launchStations.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_play_on_launch_empty),
+                        color = text_hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                uiState.launchStations.forEach { station ->
+                    LaunchPlaybackChoice(
+                        label = station.name,
+                        selected =
+                            uiState.launchPlaybackMode == LaunchPlaybackMode.STATION &&
+                                uiState.launchStationId == station.id,
+                        onClick = { onStation(station) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun LaunchPlaybackChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = text_primary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = glass_accent)
         }
     }
 }

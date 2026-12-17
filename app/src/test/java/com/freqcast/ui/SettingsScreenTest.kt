@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,11 +24,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.freqcast.R
 import com.freqcast.data.AppDatabase
 import com.freqcast.data.CuratedStations
+import com.freqcast.data.RadioStation
 import com.freqcast.data.RadioStationRepository
 import com.freqcast.data.UpdateChecker
 import com.freqcast.testing.FakeActivityResultRegistry
 import com.freqcast.testing.composeHostRuleChain
 import com.freqcast.testing.inMemoryDatabase
+import com.freqcast.ui.playback.LaunchPlaybackMode
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.TimeshiftBufferSize
 import com.freqcast.ui.theme.ThemeMode
@@ -89,6 +92,7 @@ class SettingsScreenTest {
         settingsStore.themePaletteKey = ThemePaletteId.Amber.storageKey
         settingsStore.themeModeKey = ThemeMode.Dark.storageKey
         settingsStore.showMiniPlayer = true
+        settingsStore.setLaunchPlayback(LaunchPlaybackMode.OFF)
         ThemePreferences.resetForTests()
     }
 
@@ -162,6 +166,38 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `play on launch can be the last station or one saved station`() {
+        runBlocking { repository.insertStation(RadioStation(name = "Jazz FM", streamUrl = "https://example.com/jazz")) }
+        show()
+        click(R.string.settings_play_on_launch)
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_play_on_launch_last)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(LaunchPlaybackMode.LAST, settingsStore.launchPlaybackPreference().mode)
+
+        click(R.string.settings_play_on_launch)
+        composeTestRule.onNodeWithText("Jazz FM").performClick()
+        composeTestRule.waitForIdle()
+
+        val preference = settingsStore.launchPlaybackPreference()
+        assertEquals(LaunchPlaybackMode.STATION, preference.mode)
+        assertEquals("Jazz FM", runBlocking { repository.getAllStations().single().name })
+        assertEquals(runBlocking { repository.getAllStations().single().id }, preference.stationId)
+    }
+
+    @Test
+    fun `a removed launch station is named as removed`() {
+        settingsStore.setLaunchPlayback(LaunchPlaybackMode.STATION, stationId = 99)
+        show()
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule
+                .onAllNodes(hasText(context.getString(R.string.settings_play_on_launch_removed)))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
+    @Test
     fun `mini-player switch defaults on and persists both ways`() {
         assertTrue(
             context
@@ -189,7 +225,8 @@ class SettingsScreenTest {
         composeTestRule
             .onNodeWithText(
                 context.getString(R.string.settings_timeshift_buffer_size_short, TimeshiftBufferSize.DEFAULT.mb),
-            ).performClick()
+            ).performScrollTo()
+            .performClick()
         val large = TimeshiftBufferSize.LARGE
         composeTestRule
             .onNodeWithText(

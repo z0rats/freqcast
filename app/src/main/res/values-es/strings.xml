@@ -146,6 +146,13 @@
     <string name="settings_metered_warning">Aviso de datos móviles</string>
     <string name="settings_station_layout_animation">Animar lista y cuadrícula</string>
     <string name="settings_show_mini_player">Mostrar minirreproductor en la pantalla principal</string>
+    <string name="settings_play_on_launch">Reproducir al abrir</string>
+    <string name="settings_play_on_launch_off">Desactivado</string>
+    <string name="settings_play_on_launch_last">Última emisora</string>
+    <string name="settings_play_on_launch_station">Una emisora concreta</string>
+    <string name="settings_play_on_launch_removed">Emisora eliminada</string>
+    <string name="settings_play_on_launch_empty">No hay emisoras guardadas</string>
+    <string name="settings_play_on_launch_message">Si no hay nada sonando, Freqcast lo inicia al abrir la app. Girar el teléfono o volver no lo inicia otra vez. El silencio, No molestar y el modo avión sin red lo dejan en silencio.</string>
     <string name="open_player">Abrir reproductor completo</string>
     <string name="settings_timeshift_buffer_size">Tamaño del búfer de rebobinado</string>
     <string name="settings_timeshift_buffer_size_value">%1$d MB (~%2$d min)</string>

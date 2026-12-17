@@ -133,11 +133,20 @@ internal enum class PlayOrigin(
     /** A start command intent (Activities, widget, alarm, AppFunctions, see [com.freqcast.ui.playback.PlaybackCommands]). */
     START_COMMAND(rebuildsSession = true, countsAsClick = true),
 
+    /** Opening the app with the launch-playback setting. A top-level start, not a directory click (ADR-0073). */
+    APP_LAUNCH(rebuildsSession = true, countsAsClick = false),
+
     /** Process-death restart resuming the last station - not a new click, avoids double-counting on cold start. */
     RESUME(rebuildsSession = true, countsAsClick = false),
 
     /** Android Auto browse-tree tap or notification skip-next/previous - runs inside a session callback. */
     IN_SESSION(rebuildsSession = false, countsAsClick = true),
+
+    /**
+     * Android Auto / headset / system-UI playback resumption. Runs inside the session callback, so
+     * the session must not be rebuilt, and it is not a directory click (ADR-0072).
+     */
+    SYSTEM_RESUMPTION(rebuildsSession = false, countsAsClick = false),
 }
 
 /** Snapshot of playback state exposed reactively so the UI doesn't need to poll the service. */
@@ -332,7 +341,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 play(
                     PlaybackRequest.of(command.stationName, command.streamUrl, station),
                     station,
-                    PlayOrigin.START_COMMAND,
+                    if (command.countClick) PlayOrigin.START_COMMAND else PlayOrigin.APP_LAUNCH,
                 )
             }
         } else if (player?.playbackState != Player.STATE_IDLE) {
@@ -1295,6 +1304,20 @@ class RadioPlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * A play request arrived with nothing queued, and this service will not start audio. Calling
+     * [startForeground] satisfies a media-button [startForegroundService] (otherwise the system
+     * kills the process), then the player is emptied so Media3's follow-up `play()` cannot resume
+     * a source this method just refused.
+     */
+    private fun abandonUnstartedResumption() {
+        if (startForegroundWithNotification(createConnectingNotification())) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+        player?.stop()
+        player?.clearMediaItems()
+    }
+
     /** One instance for every session [buildMediaSession] creates; `internal` so tests can drive the browse/search callbacks directly. */
     internal val librarySessionCallback: MediaLibrarySession.Callback by lazy { MediaLibrarySessionCallback() }
 
@@ -1373,6 +1396,40 @@ class RadioPlaybackService : MediaLibraryService() {
                 val results = browseTree.search(query)
                 grantArtwork(browser.packageName, results)
                 LibraryResult.ofItemList(results, params)
+            }
+
+        /**
+         * Android Auto's "Automatically play music", a headset play key, and the system resumption
+         * card. [isForPlayback] false is metadata only (the card after reboot must not start audio).
+         * Playback goes through [applyPlayback] and the returned item's media id is the stream URL,
+         * so the session's follow-up [Player.setMediaItems] is swallowed (ADR-0055, ADR-0072).
+         */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            serviceScope.future {
+                val saved = playbackStateStore.lastPlayed()
+                val station = saved?.let { repository.getStationByUrl(it.streamUrl) }
+                if (station == null) {
+                    if (isForPlayback) abandonUnstartedResumption()
+                    throw UnsupportedOperationException("No library station to resume")
+                }
+                if (isForPlayback) {
+                    play(PlaybackRequest.of(station), station, PlayOrigin.SYSTEM_RESUMPTION)
+                    if (player?.playWhenReady != true) {
+                        player?.stop()
+                        player?.clearMediaItems()
+                        throw UnsupportedOperationException("Playback did not start")
+                    }
+                }
+                if (browseTree.mediaItemFor(station.streamUrl) == null) loadBrowsableStations()
+                val item =
+                    browseTree.mediaItemFor(station.streamUrl)
+                        ?: throw UnsupportedOperationException("No library station to resume")
+                grantArtwork(controller.packageName, listOf(item))
+                MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET)
             }
 
         override fun onAddMediaItems(

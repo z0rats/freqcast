@@ -103,3 +103,5 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0069](0069-main-screen-mini-player-visibility.md) | Mini-player visibility is a user preference | ui / main screen |
 | [0070](0070-persistent-reconnect.md) | Superseded by ADR-0071; was unbounded reconnect attempts | playback |
 | [0071](0071-bounded-reconnect-window.md) | Limit reconnect attempts to five minutes with a 15-second backoff cap | playback |
+| [0072](0072-system-playback-resumption.md) | System playback resumption plays the last station still in the library | playback / Auto |
+| [0073](0073-play-on-app-launch.md) | Opening the app can start the last station or one chosen station | playback / settings |

@@ -83,11 +83,16 @@ import com.freqcast.ui.components.PlaybackStatus
 import com.freqcast.ui.components.RadioBrowserResultCard
 import com.freqcast.ui.components.rememberPlaybackPresentation
 import com.freqcast.ui.components.rememberRawPlaybackState
+import com.freqcast.ui.playback.LaunchPlaybackGate
 import com.freqcast.ui.playback.PlaybackCommands
+import com.freqcast.ui.playback.PlaybackStateStore
 import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.controller.PlaybackController
 import com.freqcast.ui.playback.controller.ToggleResult
 import com.freqcast.ui.playback.controller.rememberPlaybackController
+import com.freqcast.ui.playback.resolveLaunchStation
+import com.freqcast.ui.playback.shouldStartLaunchPlayback
+import com.freqcast.ui.playback.suppressesLaunchPlayback
 import com.freqcast.ui.theme.FreqcastTheme
 import com.freqcast.ui.theme.Spacing
 import com.freqcast.ui.theme.card_border
@@ -148,12 +153,37 @@ class MainActivity : AppCompatActivity() {
                 val viewModel: MainViewModel = viewModel(factory = viewModelFactory)
                 viewModelRef = viewModel
 
-                // Seed the hardcoded curated pack on a fresh install (no-op after the first run -
-                // see SettingsStore.hasSeededCuratedPack), then load stations on start.
+                // Fresh open (saved state null) always gets a try, even if this process already
+                // attempted one: swipe-away often leaves the process alive. Rotation and a restore
+                // that already tried do not (ADR-0073).
+                val launchOnOpen = savedInstanceState == null || !LaunchPlaybackGate.hasAttempted()
+                var launchAttempted by remember { mutableStateOf(false) }
                 val appContext = applicationContext
-                LaunchedEffect(Unit) {
+                LaunchedEffect(playbackController) {
                     viewModel.seedCuratedStationsIfNeeded(appContext)
-                    viewModel.loadStations()
+                    val stations = viewModel.loadLibrary()
+                    if (!launchOnOpen || launchAttempted) return@LaunchedEffect
+                    val controller = playbackController ?: return@LaunchedEffect
+                    launchAttempted = true
+                    LaunchPlaybackGate.markAttempted()
+                    val snapshot = controller.playbackSnapshot.value
+                    if (
+                        !shouldStartLaunchPlayback(
+                            isPlaying = snapshot.isPlaying,
+                            isBuffering = snapshot.isBuffering,
+                            isRetryPending = snapshot.isRetryPending,
+                        )
+                    ) {
+                        return@LaunchedEffect
+                    }
+                    val station =
+                        resolveLaunchStation(
+                            preference = SettingsStore(appContext).launchPlaybackPreference(),
+                            stations = stations,
+                            lastStreamUrl = PlaybackStateStore(appContext).lastPlayed()?.streamUrl,
+                        ) ?: return@LaunchedEffect
+                    if (appContext.suppressesLaunchPlayback()) return@LaunchedEffect
+                    playOnLaunch(station, viewModel)
                 }
 
                 MainScreen(
@@ -233,6 +263,21 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // Reload stations when returning from AddStationActivity
         viewModelRef?.loadStations()
+    }
+
+    /** App-launch playback. Not a row tap: no directory click, and it does not toggle a stream off. */
+    private fun playOnLaunch(
+        station: RadioStation,
+        viewModel: MainViewModel,
+    ) {
+        if (!isNetworkAvailable(this)) {
+            android.widget.Toast
+                .makeText(this, getString(R.string.error_network), android.widget.Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
+        viewModel.updateCurrentPlayingStation(station.id)
+        PlaybackCommands.start(this, station, countClick = false)
     }
 
     // Not yet bound (controller == null) only ever happens for a play tap that lands before
