@@ -1,13 +1,13 @@
 [versions]
 agp = "9.5.3"
 ksp = "2.3.12"
-ktlintGradle = "15.0.0"
+ktlintGradle = "15.0.1"
 ktlint = "1.8.0"
 kotlinComposeCompiler = "2.5.0"
-roborazzi = "1.81.0"
+roborazzi = "1.82.0"
 kover = "0.9.11"
 
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 appcompat = "1.8.0"
 material = "1.14.0"
 lifecycle = "2.11.1"
