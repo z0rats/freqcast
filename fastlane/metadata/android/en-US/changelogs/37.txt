@@ -1,0 +1,3 @@
+🚗 With Android Auto's automatic playback on, connecting the car starts the last station.
+▶️ Optionally start the last station, or one you pick, when you open the app.
+🤫 Silent mode and Do Not Disturb keep that start quiet.
