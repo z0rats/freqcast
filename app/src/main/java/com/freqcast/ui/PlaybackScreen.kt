@@ -108,6 +108,7 @@ import com.freqcast.ui.playback.PlaybackCommands
 import com.freqcast.ui.playback.controller.PlaybackController
 import com.freqcast.ui.playback.controller.ToggleResult
 import com.freqcast.ui.playback.controller.rememberPlaybackController
+import com.freqcast.ui.playback.controller.skipAdjacentStation
 import com.freqcast.ui.theme.FreqcastTheme
 import com.freqcast.ui.theme.Spacing
 import com.freqcast.ui.theme.background_gradient_end
@@ -125,7 +126,6 @@ import com.freqcast.ui.theme.text_primary
 import com.freqcast.util.ClipExport
 import com.freqcast.util.EmojiGenerator
 import com.freqcast.util.IconStorage
-import com.freqcast.util.StationNavigator
 import com.freqcast.util.formatOffsetFromLive
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.launch
@@ -329,36 +329,35 @@ class PlaybackActivity : AppCompatActivity() {
     }
 
     private fun skipAdjacent(forward: Boolean) {
-        if (!isNetworkAvailable(this)) {
+        val showNetworkError = {
             Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_SHORT).show()
-            return
         }
         val controller = playbackControllerState.value
         if (controller != null) {
-            val result =
-                if (forward) {
-                    controller.skipToNext(streamUrl)
-                } else {
-                    controller.skipToPrevious(streamUrl)
-                }
-            if (result == ToggleResult.NETWORK_UNAVAILABLE) {
-                Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_SHORT).show()
-            }
+            skipAdjacentStation(
+                controller = controller,
+                fromStreamUrl = streamUrl,
+                forward = forward,
+                networkAvailable = isNetworkAvailable(this),
+                onNetworkUnavailable = showNetworkError,
+            )
             return
         }
         lifecycleScope.launch {
-            val stations = repository.getAllStations()
-            val target =
-                if (forward) {
-                    StationNavigator.next(stations, streamUrl)
-                } else {
-                    StationNavigator.previous(stations, streamUrl)
-                } ?: return@launch
-            if (target.streamUrl == streamUrl) return@launch
-            stationName = target.name
-            streamUrl = target.streamUrl
-            customIconState.value = target.customIcon
-            PlaybackCommands.start(this@PlaybackActivity, target)
+            skipAdjacentStation(
+                controller = null,
+                fromStreamUrl = streamUrl,
+                forward = forward,
+                networkAvailable = isNetworkAvailable(this@PlaybackActivity),
+                stations = repository.getAllStations(),
+                onNetworkUnavailable = showNetworkError,
+                onUnboundTarget = { target ->
+                    stationName = target.name
+                    streamUrl = target.streamUrl
+                    customIconState.value = target.customIcon
+                    PlaybackCommands.start(this@PlaybackActivity, target)
+                },
+            )
         }
     }
 }

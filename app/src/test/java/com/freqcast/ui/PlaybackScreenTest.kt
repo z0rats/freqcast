@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.freqcast.R
+import com.freqcast.data.RadioStation
 import com.freqcast.testing.composeHostRuleChain
 import com.freqcast.ui.playback.ClipFormat
 import com.freqcast.ui.playback.controller.FakePlaybackController
@@ -65,11 +66,11 @@ class PlaybackScreenTest {
                 showStationSkip = showStationSkip,
                 onSkipPreviousClick = {
                     calls += "skipPrev"
-                    controller.skipToPrevious(url)
+                    controller.skipToPrevious(controller.playbackSnapshot.value.currentMediaId ?: url)
                 },
                 onSkipNextClick = {
                     calls += "skipNext"
-                    controller.skipToNext(url)
+                    controller.skipToNext(controller.playbackSnapshot.value.currentMediaId ?: url)
                 },
             )
         }
@@ -127,6 +128,23 @@ class PlaybackScreenTest {
         assertEquals(listOf("skipNext", "skipPrev"), calls)
         assertEquals(1, controller.skipNextCallCount)
         assertEquals(1, controller.skipPreviousCallCount)
+    }
+
+    @Test
+    fun `skip wraps from the last station back to the first`() {
+        val rockUrl = "https://rock.example/s"
+        val controller =
+            show(playing, showStationSkip = true) {
+                skipStations =
+                    listOf(
+                        RadioStation(name = "Jazz FM", streamUrl = url),
+                        RadioStation(name = "Rock FM", streamUrl = rockUrl),
+                    )
+            }
+        clickDescription(context.getString(R.string.widget_next_station))
+        assertEquals(rockUrl, controller.playbackSnapshot.value.currentMediaId)
+        clickDescription(context.getString(R.string.widget_next_station))
+        assertEquals(url, controller.playbackSnapshot.value.currentMediaId)
     }
 
     @Test

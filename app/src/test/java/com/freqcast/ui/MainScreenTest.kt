@@ -514,5 +514,25 @@ class MainScreenTest {
         settle()
         assertEquals(1, controller.skipNextCallCount)
         assertEquals(rock.streamUrl, controller.playbackSnapshot.value.currentMediaId)
+        awaitTextCount("Rock FM", 2)
+        awaitTextCount("Jazz FM", 1)
+
+        composeTestRule
+            .onNodeWithContentDescription(context.getString(R.string.widget_next_station))
+            .performClick()
+        settle()
+        assertEquals(jazz.streamUrl, controller.playbackSnapshot.value.currentMediaId)
+        awaitTextCount("Jazz FM", 2)
+        awaitTextCount("Rock FM", 1)
+    }
+
+    private fun textCount(text: String) = composeTestRule.onAllNodes(hasText(text)).fetchSemanticsNodes().size
+
+    private fun awaitTextCount(
+        text: String,
+        count: Int,
+    ) = composeTestRule.awaitCondition {
+        composeTestRule.mainClock.advanceTimeByFrame()
+        textCount(text) == count
     }
 }

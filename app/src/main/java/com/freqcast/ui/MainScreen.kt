@@ -90,6 +90,7 @@ import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.controller.PlaybackController
 import com.freqcast.ui.playback.controller.ToggleResult
 import com.freqcast.ui.playback.controller.rememberPlaybackController
+import com.freqcast.ui.playback.controller.skipAdjacentStation
 import com.freqcast.ui.playback.resolveLaunchStation
 import com.freqcast.ui.playback.shouldStartLaunchPlayback
 import com.freqcast.ui.playback.suppressesLaunchPlayback
@@ -104,7 +105,6 @@ import com.freqcast.ui.theme.isWideScreen
 import com.freqcast.ui.theme.text_primary
 import com.freqcast.ui.theme.text_secondary
 import com.freqcast.util.AppShortcuts
-import com.freqcast.util.StationNavigator
 import com.freqcast.util.StationShare
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.launch
@@ -543,34 +543,23 @@ fun MainScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (currentPlayingStation != null) {
-                            val skipFromPlayer: (Boolean) -> Unit = skip@{ forward ->
-                                val controller = playbackController
-                                if (controller == null) {
-                                    val target =
-                                        if (forward) {
-                                            StationNavigator.next(allStations, currentPlayingStation.streamUrl)
-                                        } else {
-                                            StationNavigator.previous(allStations, currentPlayingStation.streamUrl)
-                                        }
-                                    if (target != null && target.streamUrl != currentPlayingStation.streamUrl) {
-                                        onPlayStation(target)
-                                    }
-                                    return@skip
-                                }
-                                val result =
-                                    if (forward) {
-                                        controller.skipToNext(currentPlayingStation.streamUrl)
-                                    } else {
-                                        controller.skipToPrevious(currentPlayingStation.streamUrl)
-                                    }
-                                if (result == ToggleResult.NETWORK_UNAVAILABLE) {
-                                    Toast
-                                        .makeText(
-                                            context,
-                                            context.getString(R.string.error_network),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                }
+                            val skipFromPlayer: (Boolean) -> Unit = { forward ->
+                                skipAdjacentStation(
+                                    controller = playbackController,
+                                    fromStreamUrl = currentPlayingStation.streamUrl,
+                                    forward = forward,
+                                    networkAvailable = isNetworkAvailable(context),
+                                    stations = allStations,
+                                    onNetworkUnavailable = {
+                                        Toast
+                                            .makeText(
+                                                context,
+                                                context.getString(R.string.error_network),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                    },
+                                    onUnboundTarget = onPlayStation,
+                                )
                             }
                             NowPlayingContent(
                                 stationName = currentPlayingStation.name,
