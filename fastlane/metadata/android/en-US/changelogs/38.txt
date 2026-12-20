@@ -1,0 +1,2 @@
+⏮️⏭️ The full player now has previous and next station buttons.
+🔁 Skip wraps around your station list. The arrows hide when only one station is saved.
