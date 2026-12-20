@@ -104,6 +104,7 @@ import com.freqcast.ui.theme.isWideScreen
 import com.freqcast.ui.theme.text_primary
 import com.freqcast.ui.theme.text_secondary
 import com.freqcast.util.AppShortcuts
+import com.freqcast.util.StationNavigator
 import com.freqcast.util.StationShare
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.launch
@@ -542,6 +543,35 @@ fun MainScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (currentPlayingStation != null) {
+                            val skipFromPlayer: (Boolean) -> Unit = skip@{ forward ->
+                                val controller = playbackController
+                                if (controller == null) {
+                                    val target =
+                                        if (forward) {
+                                            StationNavigator.next(allStations, currentPlayingStation.streamUrl)
+                                        } else {
+                                            StationNavigator.previous(allStations, currentPlayingStation.streamUrl)
+                                        }
+                                    if (target != null && target.streamUrl != currentPlayingStation.streamUrl) {
+                                        onPlayStation(target)
+                                    }
+                                    return@skip
+                                }
+                                val result =
+                                    if (forward) {
+                                        controller.skipToNext(currentPlayingStation.streamUrl)
+                                    } else {
+                                        controller.skipToPrevious(currentPlayingStation.streamUrl)
+                                    }
+                                if (result == ToggleResult.NETWORK_UNAVAILABLE) {
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            context.getString(R.string.error_network),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            }
                             NowPlayingContent(
                                 stationName = currentPlayingStation.name,
                                 streamUrl = currentPlayingStation.streamUrl,
@@ -557,6 +587,9 @@ fun MainScreen(
                                         )
                                     }
                                 },
+                                showStationSkip = allStations.size >= 2,
+                                onSkipPreviousClick = { skipFromPlayer(false) },
+                                onSkipNextClick = { skipFromPlayer(true) },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {

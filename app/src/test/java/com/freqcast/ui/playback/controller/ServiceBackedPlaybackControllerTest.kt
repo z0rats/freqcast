@@ -99,6 +99,17 @@ class ServiceBackedPlaybackControllerTest {
         }
 
     @Test
+    fun `skip rejects switching station without network`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this@ServiceBackedPlaybackControllerTest.service = service
+        val controller = ServiceBackedPlaybackController(context, service)
+
+        assertEquals(ToggleResult.NETWORK_UNAVAILABLE, controller.skipToNext("https://example.com/jazz.mp3"))
+        assertEquals(ToggleResult.NETWORK_UNAVAILABLE, controller.skipToPrevious("https://example.com/jazz.mp3"))
+    }
+
+    @Test
     fun `toggle rejects starting a new station without network, and issues no intent`() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()

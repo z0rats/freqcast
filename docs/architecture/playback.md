@@ -36,7 +36,7 @@ notification skip ──switchToAdjacentStation──┴────────
 
 ## Notification
 
-- Skip next/previous walk the station list via `TimeshiftSeekPlayer` → `switchToAdjacentStation`, serialized by `stationSwitchMutex` — ADR-0027.
+- Skip next/previous walk the station list via `TimeshiftSeekPlayer` → `switchToAdjacentStation`, serialized by `stationSwitchMutex` — ADR-0027. The full player uses the same walk through `PlaybackController.skipToNext`/`skipToPrevious` and hides the buttons when the library has fewer than two stations — ADR-0074.
 
 ## Android Auto
 

@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -124,18 +125,30 @@ import com.freqcast.ui.theme.text_primary
 import com.freqcast.util.ClipExport
 import com.freqcast.util.EmojiGenerator
 import com.freqcast.util.IconStorage
+import com.freqcast.util.StationNavigator
 import com.freqcast.util.formatOffsetFromLive
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.launch
 
 class PlaybackActivity : AppCompatActivity() {
     private val customIconState = mutableStateOf<String?>(null)
+    private val stationNameState = mutableStateOf<String?>(null)
+    private val streamUrlState = mutableStateOf<String?>(null)
+    private val stationCountState = mutableStateOf(0)
 
     // Backs rememberPlaybackController() below (see its doc) - read directly by onResume()/
     // onNewIntent()'s syncFromService(), which run outside Compose.
     private val playbackControllerState = mutableStateOf<PlaybackController?>(null)
-    private var stationName: String? = null
-    private var streamUrl: String? = null
+    private var stationName: String?
+        get() = stationNameState.value
+        set(value) {
+            stationNameState.value = value
+        }
+    private var streamUrl: String?
+        get() = streamUrlState.value
+        set(value) {
+            streamUrlState.value = value
+        }
     private val repository by lazy { RadioStationRepository.create(this) }
 
     companion object {
@@ -180,13 +193,35 @@ class PlaybackActivity : AppCompatActivity() {
             FreqcastTheme {
                 val playbackController by rememberPlaybackController(playbackControllerState)
                 val customIcon by customIconState
+                val stationName by stationNameState
+                val streamUrl by streamUrlState
+                val stationCount by stationCountState
+                LaunchedEffect(Unit) {
+                    stationCountState.value = repository.getAllStations().size
+                }
+                LaunchedEffect(playbackController) {
+                    val controller = playbackController ?: return@LaunchedEffect
+                    controller.playbackSnapshot.collect { snapshot ->
+                        val mediaId = snapshot.currentMediaId ?: return@collect
+                        if (mediaId != streamUrlState.value) {
+                            streamUrlState.value = mediaId
+                            val station = repository.getStationByUrl(mediaId)
+                            stationNameState.value = station?.name ?: controller.getCurrentStationName()
+                            customIconState.value = station?.customIcon
+                            stationCountState.value = repository.getAllStations().size
+                        }
+                    }
+                }
                 PlaybackScreen(
                     stationName = stationName,
                     streamUrl = streamUrl,
                     customIcon = customIcon,
                     playbackController = playbackController,
+                    showStationSkip = stationCount >= 2,
                     onBackClick = { finish() },
                     onPlayStopClick = { togglePlayback(playbackController) },
+                    onSkipPreviousClick = { skipAdjacent(forward = false) },
+                    onSkipNextClick = { skipAdjacent(forward = true) },
                 )
             }
         }
@@ -237,6 +272,13 @@ class PlaybackActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncFromService()
+        refreshStationCount()
+    }
+
+    private fun refreshStationCount() {
+        lifecycleScope.launch {
+            stationCountState.value = repository.getAllStations().size
+        }
     }
 
     private fun syncFromService(): Boolean {
@@ -285,6 +327,40 @@ class PlaybackActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun skipAdjacent(forward: Boolean) {
+        if (!isNetworkAvailable(this)) {
+            Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val controller = playbackControllerState.value
+        if (controller != null) {
+            val result =
+                if (forward) {
+                    controller.skipToNext(streamUrl)
+                } else {
+                    controller.skipToPrevious(streamUrl)
+                }
+            if (result == ToggleResult.NETWORK_UNAVAILABLE) {
+                Toast.makeText(this, getString(R.string.error_network), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        lifecycleScope.launch {
+            val stations = repository.getAllStations()
+            val target =
+                if (forward) {
+                    StationNavigator.next(stations, streamUrl)
+                } else {
+                    StationNavigator.previous(stations, streamUrl)
+                } ?: return@launch
+            if (target.streamUrl == streamUrl) return@launch
+            stationName = target.name
+            streamUrl = target.streamUrl
+            customIconState.value = target.customIcon
+            PlaybackCommands.start(this@PlaybackActivity, target)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -296,6 +372,9 @@ fun PlaybackScreen(
     playbackController: PlaybackController?,
     onBackClick: () -> Unit,
     onPlayStopClick: () -> Unit,
+    showStationSkip: Boolean = false,
+    onSkipPreviousClick: () -> Unit = {},
+    onSkipNextClick: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier.fillMaxSize().freqcastGradientBackground(),
@@ -330,6 +409,9 @@ fun PlaybackScreen(
                 playbackController = playbackController,
                 presentation = presentation,
                 onPlayStopClick = onPlayStopClick,
+                showStationSkip = showStationSkip,
+                onSkipPreviousClick = onSkipPreviousClick,
+                onSkipNextClick = onSkipNextClick,
                 modifier = Modifier.fillMaxSize().padding(paddingValues),
             )
         }
@@ -347,6 +429,9 @@ fun NowPlayingContent(
     presentation: PlaybackPresentation,
     onPlayStopClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showStationSkip: Boolean = false,
+    onSkipPreviousClick: () -> Unit = {},
+    onSkipNextClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val displayName = stationName ?: stringResource(R.string.unknown_station)
@@ -439,6 +524,9 @@ fun NowPlayingContent(
                         playbackController = playbackController,
                         context = context,
                         extraVerticalSpacing = false,
+                        showStationSkip = showStationSkip,
+                        onSkipPreviousClick = onSkipPreviousClick,
+                        onSkipNextClick = onSkipNextClick,
                     )
                 }
             }
@@ -487,6 +575,9 @@ fun NowPlayingContent(
                     playbackController = playbackController,
                     context = context,
                     extraVerticalSpacing = true,
+                    showStationSkip = showStationSkip,
+                    onSkipPreviousClick = onSkipPreviousClick,
+                    onSkipNextClick = onSkipNextClick,
                 )
             }
         }
@@ -516,6 +607,9 @@ private fun PlayerControlsCluster(
     playbackController: PlaybackController?,
     context: Context,
     extraVerticalSpacing: Boolean,
+    showStationSkip: Boolean,
+    onSkipPreviousClick: () -> Unit,
+    onSkipNextClick: () -> Unit,
 ) {
     if (hasTimeshift) {
         if (extraVerticalSpacing) Spacer(modifier = Modifier.height(Spacing.xs))
@@ -529,7 +623,14 @@ private fun PlayerControlsCluster(
         )
     }
     if (extraVerticalSpacing) Spacer(modifier = Modifier.height(Spacing.xs))
-    PlayPauseButton(status = status, onClick = onPlayStopClick, size = playPauseSize)
+    StationTransportRow(
+        status = status,
+        onPlayStopClick = onPlayStopClick,
+        playPauseSize = playPauseSize,
+        showStationSkip = showStationSkip,
+        onSkipPreviousClick = onSkipPreviousClick,
+        onSkipNextClick = onSkipNextClick,
+    )
     if (extraVerticalSpacing) Spacer(modifier = Modifier.height(Spacing.xs))
     PlayerDock {
         SleepTimerControl(
@@ -974,6 +1075,54 @@ private fun CopyableLabel(
                     onClick = {},
                 ),
     )
+}
+
+@Composable
+private fun StationTransportRow(
+    status: PlaybackStatus,
+    onPlayStopClick: () -> Unit,
+    playPauseSize: Dp,
+    showStationSkip: Boolean,
+    onSkipPreviousClick: () -> Unit,
+    onSkipNextClick: () -> Unit,
+) {
+    if (!showStationSkip) {
+        PlayPauseButton(status = status, onClick = onPlayStopClick, size = playPauseSize)
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        SkipStationButton(
+            iconRes = R.drawable.ic_skip_previous,
+            contentDescription = stringResource(R.string.widget_previous_station),
+            onClick = onSkipPreviousClick,
+        )
+        PlayPauseButton(status = status, onClick = onPlayStopClick, size = playPauseSize)
+        SkipStationButton(
+            iconRes = R.drawable.ic_skip_next,
+            contentDescription = stringResource(R.string.widget_next_station),
+            onClick = onSkipNextClick,
+        )
+    }
+}
+
+@Composable
+private fun SkipStationButton(
+    iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = text_primary,
+            modifier = Modifier.size(32.dp),
+        )
+    }
 }
 
 /**

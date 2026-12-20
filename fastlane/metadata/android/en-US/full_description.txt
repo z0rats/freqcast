@@ -11,6 +11,7 @@ Features:
 - Live ICY metadata
 - Sleep timer and multiple wake-up alarms
 - Home screen widget and Android Auto support — with the car's automatic playback on, connecting starts the last station
+- Previous/next station buttons on the full player
 - Optionally start the last station, or one you pick, when you open the app (Settings → General). Stays quiet in silent mode and Do Not Disturb
 - Play or stop a saved station via Gemini and other AI assistants (Android 16+)
 - Starts you off with a handful of curated stations

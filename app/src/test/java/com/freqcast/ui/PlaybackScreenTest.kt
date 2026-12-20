@@ -49,6 +49,7 @@ class PlaybackScreenTest {
     private fun show(
         snapshot: PlaybackSnapshot = PlaybackSnapshot(),
         stationName: String? = "Jazz FM",
+        showStationSkip: Boolean = false,
         configure: FakePlaybackController.() -> Unit = {},
     ): FakePlaybackController {
         val controller = FakePlaybackController(snapshot).apply(configure)
@@ -61,6 +62,15 @@ class PlaybackScreenTest {
                 playbackController = controller,
                 onBackClick = { calls += "back" },
                 onPlayStopClick = { calls += "playStop" },
+                showStationSkip = showStationSkip,
+                onSkipPreviousClick = {
+                    calls += "skipPrev"
+                    controller.skipToPrevious(url)
+                },
+                onSkipNextClick = {
+                    calls += "skipNext"
+                    controller.skipToNext(url)
+                },
             )
         }
         settle()
@@ -103,6 +113,20 @@ class PlaybackScreenTest {
         clickDescription(context.getString(R.string.back))
         assertEquals(listOf("playStop", "back"), calls)
         composeTestRule.onNodeWithText("So What").assertDoesNotExist()
+        composeTestRule
+            .onNodeWithContentDescription(
+                context.getString(R.string.widget_next_station),
+            ).assertDoesNotExist()
+    }
+
+    @Test
+    fun `skip buttons appear when the library has more than one station`() {
+        val controller = show(playing, showStationSkip = true)
+        clickDescription(context.getString(R.string.widget_next_station))
+        clickDescription(context.getString(R.string.widget_previous_station))
+        assertEquals(listOf("skipNext", "skipPrev"), calls)
+        assertEquals(1, controller.skipNextCallCount)
+        assertEquals(1, controller.skipPreviousCallCount)
     }
 
     @Test

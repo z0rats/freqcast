@@ -1294,10 +1294,16 @@ class RadioPlaybackService : MediaLibraryService() {
      * mutex makes each call wait for the previous one's [currentRequest] write before reading it,
      * so N rapid taps walk N stations, not fewer.
      */
-    internal fun switchToAdjacentStation(pick: (List<RadioStation>, String?) -> RadioStation?) {
+    internal fun switchToAdjacentStation(
+        pick: (List<RadioStation>, String?) -> RadioStation?,
+        fromStreamUrl: String? = null,
+    ) {
         serviceScope.launch {
             stationSwitchMutex.withLock {
-                val currentStreamUrl = currentRequest?.streamUrl ?: return@withLock
+                // Prefer the request this lock just wrote. A caller-supplied URL is only the
+                // fallback for a player that has not started yet; using it on every tap would
+                // make two quick presses both read the same not-yet-updated station.
+                val currentStreamUrl = currentRequest?.streamUrl ?: fromStreamUrl ?: return@withLock
                 val target = pick(repository.getAllStations(), currentStreamUrl) ?: return@withLock
                 play(PlaybackRequest.of(target), target, PlayOrigin.IN_SESSION)
             }

@@ -39,7 +39,7 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 ## Orientation & window size
 
 - `ui/theme/WindowInfo.kt`: `isLandscape()` — ADR-0050 (only `PlaybackScreen` branches; 600dp card-list cap; `TimeInput` fallback). `NowPlayingBottomBar` is a fixed 80dp in either orientation when enabled; Settings → General can hide it on phones (ADR-0069).
-- `isWideScreen()` (≥840dp) two-pane `MainScreen` — ADR-0051. `StationListPane` holds the Discover chip/overflow-menu row, search field and list/empty state; `NowPlayingContent` is `PlaybackScreen`'s content without `Scaffold`/`TopAppBar`/back button.
+- `isWideScreen()` (≥840dp) two-pane `MainScreen` — ADR-0051. `StationListPane` holds the Discover chip/overflow-menu row, search field and list/empty state; `NowPlayingContent` is `PlaybackScreen`'s content without `Scaffold`/`TopAppBar`/back button. Both show previous/next station buttons beside play/pause when the library has at least two stations — ADR-0074.
 
 ## Main screen wiring
 
@@ -49,4 +49,4 @@ render: isDragging = station.id == draggingItemKey → elevated Card/border, gra
 
 ## Accessibility (TalkBack)
 
-- One `PlaybackStatus` → spoken-label mapping, live-region track title, merge only the name+status column — ADR-0053. The station card's click is labeled Pause or Play (ADR-0063).
+- One `PlaybackStatus` → spoken-label mapping, live-region track title, merge only the name+status column — ADR-0053. The station card's click is labeled Pause or Play (ADR-0063). Full-player skip buttons use the same previous/next station labels as the widget (ADR-0074).

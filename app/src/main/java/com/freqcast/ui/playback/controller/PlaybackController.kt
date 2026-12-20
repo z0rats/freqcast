@@ -24,6 +24,15 @@ interface PlaybackController {
 
     fun stopPlayback()
 
+    /**
+     * Plays the next/previous library station in `sortOrder` (ADR-0007), wrapping at both ends
+     * like the notification and widget skip buttons (ADR-0027). [fromStreamUrl] is the station
+     * the player is showing; the service falls back to its current request when that is null.
+     */
+    fun skipToNext(fromStreamUrl: String? = null): ToggleResult
+
+    fun skipToPrevious(fromStreamUrl: String? = null): ToggleResult
+
     fun seekBackward(ms: Long)
 
     fun seekToLive()

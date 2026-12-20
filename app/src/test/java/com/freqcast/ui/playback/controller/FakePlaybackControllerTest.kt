@@ -52,6 +52,33 @@ class FakePlaybackControllerTest {
         }
 
     @Test
+    fun `skip walks the library and wraps at both ends`() =
+        runTest {
+            val other = RadioStation(name = "Other FM", streamUrl = "https://example.com/other")
+            val controller = FakePlaybackController()
+            controller.skipStations = listOf(station, other)
+            controller.toggle(station)
+
+            assertEquals(ToggleResult.STARTED, controller.skipToNext(station.streamUrl))
+            assertEquals(other.streamUrl, controller.playbackSnapshot.value.currentMediaId)
+
+            assertEquals(ToggleResult.STARTED, controller.skipToNext(other.streamUrl))
+            assertEquals(station.streamUrl, controller.playbackSnapshot.value.currentMediaId)
+
+            assertEquals(ToggleResult.STARTED, controller.skipToPrevious(station.streamUrl))
+            assertEquals(other.streamUrl, controller.playbackSnapshot.value.currentMediaId)
+        }
+
+    @Test
+    fun `skip without network reports unavailable`() {
+        val controller = FakePlaybackController(isNetworkAvailable = false)
+        controller.skipStations = listOf(station)
+
+        assertEquals(ToggleResult.NETWORK_UNAVAILABLE, controller.skipToNext(station.streamUrl))
+        assertEquals(1, controller.skipNextCallCount)
+    }
+
+    @Test
     fun `cancelSleepTimer clears a previously set timer`() {
         val controller = FakePlaybackController()
         controller.setSleepTimer(30)

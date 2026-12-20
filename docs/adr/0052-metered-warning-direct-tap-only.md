@@ -7,4 +7,4 @@ Status: Accepted · Area: ui / settings
 **Because.** The other paths are already-in-progress switches or background starts with no good confirmation surface.
 
 **Rejected.**
-- Gating the mini player / full-screen bar, widget, Android Auto, or wake-up alarm.
+- Gating the mini player / full-screen bar (including skip), widget, Android Auto, or wake-up alarm.

@@ -6,7 +6,7 @@ Status: Accepted · Area: ui / main screen
 
 **Because.** List-first listeners want an unobstructed library, while others use the persistent controls to reach playback and timeshift features. The preference gives both groups a direct choice without changing the existing default.
 
-**Accepting.** With the mini-player hidden, timeshift controls and adjacent-station swiping require opening the full player; the active item has one additional action.
+**Accepting.** With the mini-player hidden, timeshift controls require opening the full player; adjacent-station skip is on that player (ADR-0074). The active item has one additional action.
 
 **Rejected.**
 - Remove the mini-player for everyone — changes the established default and removes useful controls for listeners who want them.

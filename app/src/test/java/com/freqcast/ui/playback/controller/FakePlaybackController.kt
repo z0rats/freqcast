@@ -3,6 +3,7 @@ package com.freqcast.ui.playback.controller
 import com.freqcast.data.RadioStation
 import com.freqcast.ui.PlaybackSnapshot
 import com.freqcast.ui.playback.ClipFormat
+import com.freqcast.util.StationNavigator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -25,6 +26,11 @@ class FakePlaybackController(
     var exportClipResult: Boolean = true
 
     val toggledStations = mutableListOf<RadioStation>()
+    var skipStations: List<RadioStation> = emptyList()
+    var skipNextCallCount = 0
+        private set
+    var skipPreviousCallCount = 0
+        private set
     var stopPlaybackCallCount = 0
         private set
     val seekBackwardCalls = mutableListOf<Long>()
@@ -71,6 +77,29 @@ class FakePlaybackController(
     override fun stopPlayback() {
         stopPlaybackCallCount++
         snapshotFlow.value = snapshotFlow.value.copy(isPlaying = false)
+    }
+
+    override fun skipToNext(fromStreamUrl: String?): ToggleResult {
+        skipNextCallCount++
+        return skipAdjacent(fromStreamUrl, StationNavigator::next)
+    }
+
+    override fun skipToPrevious(fromStreamUrl: String?): ToggleResult {
+        skipPreviousCallCount++
+        return skipAdjacent(fromStreamUrl, StationNavigator::previous)
+    }
+
+    private fun skipAdjacent(
+        fromStreamUrl: String?,
+        pick: (List<RadioStation>, String?) -> RadioStation?,
+    ): ToggleResult {
+        if (!isNetworkAvailable) return ToggleResult.NETWORK_UNAVAILABLE
+        val current = fromStreamUrl ?: snapshotFlow.value.currentMediaId
+        val target = pick(skipStations, current) ?: return ToggleResult.STARTED
+        fakeStationName = target.name
+        snapshotFlow.value =
+            snapshotFlow.value.copy(isPlaying = true, currentMediaId = target.streamUrl)
+        return ToggleResult.STARTED
     }
 
     override fun seekBackward(ms: Long) {

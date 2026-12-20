@@ -7,6 +7,7 @@ Status: Accepted · Area: playback
 - `setupNotificationManager()` calls the *instance* methods `setUsePreviousActionInCompactView(true)`/`setUseNextActionInCompactView(true)` so the buttons render in the collapsed view too.
 - `switchToAdjacentStation` calls `applyPlayback` directly, not `startPlayback` (ADR-0028).
 - Calls are serialized by `stationSwitchMutex`.
+- The full player uses the same `switchToAdjacentStation` path through `PlaybackController` (ADR-0074).
 
 **Because.**
 - The player only ever has one `MediaItem` (the live stream), so ExoPlayer reports next/previous unavailable by default.

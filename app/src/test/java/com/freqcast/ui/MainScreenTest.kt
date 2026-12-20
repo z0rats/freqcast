@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -103,6 +104,7 @@ class MainScreenTest {
         deleteThroughViewModel: Boolean = false,
     ) {
         runBlocking { stations.forEach { repository.insertStation(it) } }
+        controller?.skipStations = runBlocking { repository.getAllStations() }
         viewModel = MainViewModel(repository, settingsStore, RadioBrowserApi(baseUrl = server.url("/")))
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
@@ -485,5 +487,32 @@ class MainScreenTest {
         controller.emit(PlaybackSnapshot(isPlaying = true, currentMediaId = jazz.streamUrl))
         settle()
         composeTestRule.onNodeWithText(context.getString(R.string.no_station_selected)).assertDoesNotExist()
+        composeTestRule
+            .onNodeWithContentDescription(
+                context.getString(R.string.widget_next_station),
+            ).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h600dp")
+    fun `wide screen skip buttons switch the detail pane station`() {
+        val controller = FakePlaybackController()
+        show(jazz, rock, controller = controller)
+        controller.emit(PlaybackSnapshot(isPlaying = true, currentMediaId = jazz.streamUrl))
+        settle()
+        composeTestRule.awaitCondition {
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule
+                .onAllNodes(hasContentDescription(context.getString(R.string.widget_next_station)))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeTestRule
+            .onNodeWithContentDescription(context.getString(R.string.widget_next_station))
+            .performClick()
+        settle()
+        assertEquals(1, controller.skipNextCallCount)
+        assertEquals(rock.streamUrl, controller.playbackSnapshot.value.currentMediaId)
     }
 }

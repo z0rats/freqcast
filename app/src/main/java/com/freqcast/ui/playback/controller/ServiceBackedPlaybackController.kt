@@ -6,6 +6,7 @@ import com.freqcast.ui.PlaybackSnapshot
 import com.freqcast.ui.RadioPlaybackService
 import com.freqcast.ui.playback.ClipFormat
 import com.freqcast.ui.playback.PlaybackCommands
+import com.freqcast.util.StationNavigator
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -47,7 +48,21 @@ class ServiceBackedPlaybackController(
 
     override fun stopPlayback() = service.stopPlayback()
 
+    override fun skipToNext(fromStreamUrl: String?): ToggleResult = skipAdjacent(fromStreamUrl, StationNavigator::next)
+
+    override fun skipToPrevious(fromStreamUrl: String?): ToggleResult =
+        skipAdjacent(fromStreamUrl, StationNavigator::previous)
+
     override fun seekBackward(ms: Long) = service.seekBackward(ms)
+
+    private fun skipAdjacent(
+        fromStreamUrl: String?,
+        pick: (List<RadioStation>, String?) -> RadioStation?,
+    ): ToggleResult {
+        if (!isNetworkAvailable(appContext)) return ToggleResult.NETWORK_UNAVAILABLE
+        service.switchToAdjacentStation(pick, fromStreamUrl)
+        return ToggleResult.STARTED
+    }
 
     override fun seekToLive() = service.seekToLive()
 
