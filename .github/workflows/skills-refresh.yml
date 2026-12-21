@@ -1,0 +1,80 @@
+name: Refresh Android skills
+
+on:
+  schedule:
+    # 06:00 UTC on the first day of the month.
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: skills-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh vendored skills
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Install Android CLI
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 --retry-delay 2 \
+            -o "$HOME/.local/bin/android" \
+            "https://redirector.gvt1.com/edgedl/android/cli/latest/linux_x86_64/android"
+          chmod +x "$HOME/.local/bin/android"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Refresh vendored skills
+        id: refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          .github/scripts/refresh-android-skills.sh
+          if [ -n "$(git status --porcelain -- .claude/skills)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open pull request
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="skills-refresh"
+          git checkout -B "$branch"
+          git add -A -- .claude/skills
+          git commit -m "Refresh vendored Android skills."
+          gh auth setup-git
+          git fetch origin "$branch" || true
+          if git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null; then
+            git push --force-with-lease="refs/heads/$branch:refs/remotes/origin/$branch" origin "HEAD:$branch"
+          else
+            git push -u origin "HEAD:$branch"
+          fi
+          if ! gh pr view "$branch" --json url --jq .url >/dev/null 2>&1; then
+            gh pr create \
+              --base "$BASE" \
+              --head "$branch" \
+              --title "Refresh vendored Android skills" \
+              --body-file .github/skills-refresh-pr.md
+          fi
