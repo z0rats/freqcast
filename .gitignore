@@ -98,7 +98,11 @@ lint/tmp/
 # OS-specific files
 Thumbs.db
 
-scripts
+# Repo-root helper scripts only. Skill scripts under .claude/skills/*/scripts/ stay tracked.
+/scripts
+
+# r8-analyzer scratch output
+/tmp/
 
 # Personal Claude Code overrides (project-shared skills in .claude/skills/ ARE committed)
 .claude/settings.local.json
