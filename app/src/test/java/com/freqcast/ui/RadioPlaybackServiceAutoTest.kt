@@ -8,7 +8,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
-import com.freqcast.R
 import com.freqcast.data.AppDatabase
 import com.freqcast.data.RadioStation
 import com.freqcast.ui.playback.PlaybackStateStore
@@ -143,6 +142,16 @@ class RadioPlaybackServiceAutoTest {
         assertFalse(service.playFromBrowseTree("https://not-a-real-station.example.com/stream"))
         assertTrue(service.absorbControllerSetMediaItems(listOf(unknown)))
         assertEquals("Jazz FM", service.getCurrentStationName())
+        // A controller-supplied URI for that same unknown id must not replace the playing source.
+        val rawUri =
+            MediaItem
+                .Builder()
+                .setMediaId("https://not-a-real-station.example.com/stream")
+                .setUri("https://not-a-real-station.example.com/stream")
+                .build()
+        assertTrue(rawUri.localConfiguration != null)
+        assertTrue(service.absorbControllerSetMediaItems(listOf(rawUri)))
+        assertEquals("https://example.com/jazz.m3u8", service.getPlayer()?.currentMediaItem?.mediaId)
 
         // Notification skip-next/skip-previous buttons (see TimeshiftSeekPlayer.seekToNext/
         // seekToPrevious) - switchToAdjacentStation fetches the station list via a suspend Room
@@ -227,9 +236,9 @@ class RadioPlaybackServiceAutoTest {
         val found = awaitFuture(callback.onGetSearchResult(session, browser, "jazz", 0, 100, null))
         assertEquals(listOf("https://example.com/jazz.m3u8"), found.value!!.map { it.mediaId })
 
-        // An item that isn't in the browse tree (e.g. a raw URI from another controller) isn't
-        // played through our pipeline - it's handed back with our metadata stamped on.
-        val passthrough =
+        // An id that isn't in the browse tree resolves to nothing (ADR-0075). Media3 treats an
+        // empty list as "could not resolve", so a controller cannot supply its own stream URI.
+        val unresolved =
             awaitFuture(
                 callback.onAddMediaItems(
                     session,
@@ -237,14 +246,7 @@ class RadioPlaybackServiceAutoTest {
                     mutableListOf(MediaItem.Builder().setMediaId("https://other.example/x").build()),
                 ),
             )
-        assertEquals(listOf("https://other.example/x"), passthrough.map { it.mediaId })
-        assertEquals(
-            service.getString(R.string.app_name),
-            passthrough
-                .single()
-                .mediaMetadata.artist
-                .toString(),
-        )
+        assertTrue(unresolved.isEmpty())
     }
 
     /**

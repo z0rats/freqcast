@@ -6,7 +6,7 @@ Status: Accepted · Area: shortcuts
 
 **Accepting.**
 - A shortcut can lag until the user reopens `MainActivity` (no dedicated observer).
-- Any installed app can launch `PlaybackActivity` with an arbitrary `EXTRA_STATION_NAME`/`EXTRA_STREAM_URL` and start playback of an arbitrary URL — low severity (no data access or permission escalation).
+- `PlaybackActivity` stays exported. An extras URL that the user never saved is ignored (ADR-0075).
 
 **Rejected.**
-- Gating `PlaybackActivity` behind a signature permission — not worth it for the severity above.
+- Gating `PlaybackActivity` behind a signature permission — the launcher, not a sister app, starts shortcuts. An extras URL the user never saved is ignored (ADR-0075).

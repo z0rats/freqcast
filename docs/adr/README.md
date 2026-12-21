@@ -106,3 +106,4 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0072](0072-system-playback-resumption.md) | System playback resumption plays the last station still in the library | playback / Auto |
 | [0073](0073-play-on-app-launch.md) | Opening the app can start the last station or one chosen station | playback / settings |
 | [0074](0074-full-player-skip-buttons.md) | Full player skip buttons walk the station list and hide when only one station remains | ui / playback |
+| [0075](0075-playback-urls-must-be-saved.md) | A start command plays only a URL the user already saved | playback |

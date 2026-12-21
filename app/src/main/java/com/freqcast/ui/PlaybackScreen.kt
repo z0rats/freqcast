@@ -105,6 +105,7 @@ import com.freqcast.ui.components.playbackStateDescriptionRes
 import com.freqcast.ui.components.rememberPlaybackPresentation
 import com.freqcast.ui.components.rememberStationIconBitmap
 import com.freqcast.ui.playback.PlaybackCommands
+import com.freqcast.ui.playback.allowsPlaybackUrl
 import com.freqcast.ui.playback.controller.PlaybackController
 import com.freqcast.ui.playback.controller.ToggleResult
 import com.freqcast.ui.playback.controller.rememberPlaybackController
@@ -129,6 +130,7 @@ import com.freqcast.util.IconStorage
 import com.freqcast.util.formatOffsetFromLive
 import com.freqcast.util.isNetworkAvailable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class PlaybackActivity : AppCompatActivity() {
     private val customIconState = mutableStateOf<String?>(null)
@@ -236,8 +238,13 @@ class PlaybackActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent) {
         val intentStationName = intent.getStringExtra(EXTRA_STATION_NAME)
         val intentStreamUrl = intent.getStringExtra(EXTRA_STREAM_URL)
+        // Exported for shortcuts (ADR-0044). Only a URL the user already saved is adopted, so
+        // another app cannot open this screen on an arbitrary stream (ADR-0075).
+        val urlIsAllowed =
+            intentStreamUrl != null &&
+                runBlocking { allowsPlaybackUrl(this@PlaybackActivity, intentStreamUrl) }
 
-        if (intentStationName != null && intentStreamUrl != null) {
+        if (urlIsAllowed && intentStationName != null) {
             stationName = intentStationName
             streamUrl = intentStreamUrl
             loadCustomIcon(intentStreamUrl)
@@ -253,10 +260,10 @@ class PlaybackActivity : AppCompatActivity() {
 
         if (syncFromService()) return
 
-        if (intentStationName != null) {
+        if (intentStationName != null && intentStreamUrl == null) {
             stationName = intentStationName
         }
-        if (intentStreamUrl != null) {
+        if (urlIsAllowed) {
             streamUrl = intentStreamUrl
             loadCustomIcon(intentStreamUrl)
         }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,6 +74,10 @@ class RadioPlaybackServiceStartCommandTest {
         val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
         this.service = service
         val streamUrl = "https://example.com/stop-test.m3u8"
+        runBlocking {
+            val dao = AppDatabase.getDatabase(service).radioStationDao()
+            dao.insertStation(RadioStation(name = "Stop Test FM", streamUrl = streamUrl, sortOrder = 0))
+        }
         service.onStartCommand(
             PlaybackCommands.startIntent(service, "Stop Test FM", streamUrl),
             0,
@@ -137,6 +142,10 @@ class RadioPlaybackServiceStartCommandTest {
         val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
         this.service = service
         val streamUrl = "https://example.com/already-playing.m3u8"
+        runBlocking {
+            val dao = AppDatabase.getDatabase(service).radioStationDao()
+            dao.insertStation(RadioStation(name = "Already Playing FM", streamUrl = streamUrl, sortOrder = 0))
+        }
         service.onStartCommand(
             PlaybackCommands.startIntent(service, "Already Playing FM", streamUrl),
             0,
@@ -152,6 +161,71 @@ class RadioPlaybackServiceStartCommandTest {
         assertEquals(android.app.Service.START_STICKY, result)
         assertEquals("Already Playing FM", service.getCurrentStationName())
         assertEquals(streamUrl, service.getPlayer()?.currentMediaItem?.mediaId)
+    }
+
+    @Test
+    fun `a stream url that the user never saved does not start playback`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = AppDatabase.getDatabase(context).radioStationDao()
+        runBlocking { dao.getAllStations().forEach { dao.deleteStation(it.id) } }
+        PlaybackStateStore(context).clear()
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+
+        val result =
+            service.onStartCommand(
+                PlaybackCommands.startIntent(service, "Stranger FM", "https://example.com/not-saved"),
+                0,
+                1,
+            )
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (!shadowOf(service).isForegroundStopped && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertEquals(android.app.Service.START_STICKY, result)
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertNull(service.getCurrentStationName())
+        assertNull(service.getPlayer()?.currentMediaItem)
+    }
+
+    @Test
+    fun `an unsaved url does not stop the station that is already playing`() {
+        val service = Robolectric.buildService(RadioPlaybackService::class.java).create().get()
+        this.service = service
+        val streamUrl = "https://example.com/already-playing.m3u8"
+        runBlocking {
+            val dao = AppDatabase.getDatabase(service).radioStationDao()
+            dao.insertStation(RadioStation(name = "Already Playing FM", streamUrl = streamUrl, sortOrder = 0))
+        }
+        service.onStartCommand(
+            PlaybackCommands.startIntent(service, "Already Playing FM", streamUrl),
+            0,
+            1,
+        )
+        awaitStationName(service, "Already Playing FM")
+        val notificationBefore = shadowOf(service).lastForegroundNotification
+
+        service.onStartCommand(
+            PlaybackCommands.startIntent(service, "Stranger FM", "https://example.com/not-saved"),
+            0,
+            2,
+        )
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (
+            shadowOf(service).lastForegroundNotification === notificationBefore &&
+            System.currentTimeMillis() < deadline
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertNotSame(notificationBefore, shadowOf(service).lastForegroundNotification)
+        assertFalse(shadowOf(service).isForegroundStopped)
+        assertEquals("Already Playing FM", service.getCurrentStationName())
+        assertEquals(streamUrl, service.getPlayer()?.currentMediaItem?.mediaId)
+        assertTrue(service.getPlayer()?.playbackState != Player.STATE_IDLE)
     }
 
     @Test

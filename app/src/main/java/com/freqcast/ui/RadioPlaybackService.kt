@@ -52,6 +52,7 @@ import com.freqcast.ui.playback.SettingsStore
 import com.freqcast.ui.playback.SleepTimerController
 import com.freqcast.ui.playback.TimeshiftController
 import com.freqcast.ui.playback.WidgetStateStore
+import com.freqcast.ui.playback.allowsPlaybackUrl
 import com.freqcast.ui.playback.setAutoArtwork
 import com.freqcast.util.EmojiGenerator
 import com.freqcast.util.IconStorage
@@ -335,8 +336,17 @@ class RadioPlaybackService : MediaLibraryService() {
         if (command is PlaybackCommands.Command.Start) {
             // The command only carries name/URL strings, never the full RadioStation, so the
             // known-HLS hint and Radio Browser uuid are looked up here by URL instead of threading
-            // them through every caller.
+            // them through every caller. A URL the user never saved is ignored (ADR-0075): this
+            // service is exported for Android Auto, so the extras are reachable by other apps.
             serviceScope.launch {
+                if (!allowsPlaybackUrl(this@RadioPlaybackService, command.streamUrl)) {
+                    Log.d(TAG, "onStartCommand: ignoring a stream url that is not saved")
+                    // startForegroundService has a deadline even when this service is already in
+                    // the foreground. Missing startForeground kills the process and the station
+                    // that was already playing (ADR-0075).
+                    releaseUnsavedForegroundStart()
+                    return@launch
+                }
                 val station = repository.getStationByUrl(command.streamUrl)
                 play(
                     PlaybackRequest.of(command.stationName, command.streamUrl, station),
@@ -1056,9 +1066,9 @@ class RadioPlaybackService : MediaLibraryService() {
 
         override fun seekToPrevious() = switchToAdjacentStation(StationNavigator::previous)
 
-        // After onAddMediaItems the session still calls setMediaItems. Swallow when we already
-        // started the station, or when the items have no URI (legacy playFromMediaId) — ExoPlayer
-        // NPEs on a missing LocalConfiguration (ADR-0055).
+        // After onAddMediaItems the session still calls setMediaItems. Every controller set is
+        // swallowed: a library id is started from the browse tree, and a raw URI never reaches
+        // ExoPlayer (ADR-0055, ADR-0075).
         private fun setFromController(
             mediaItems: List<MediaItem>,
             play: () -> Unit,
@@ -1265,8 +1275,9 @@ class RadioPlaybackService : MediaLibraryService() {
     /**
      * True when the session's follow-up [Player.setMediaItems] must not reach ExoPlayer: the
      * station is already playing through [applyPlayback], we can start it from the browse tree,
-     * or the items have no URI (legacy Auto `playFromMediaId` — ExoPlayer throws NPE on a
-     * missing `MediaItem.LocalConfiguration`).
+     * or the items are not a library station. A raw URI from another controller is not played
+     * (ADR-0055, ADR-0075). Legacy Auto `playFromMediaId` has no URI; handing that to ExoPlayer
+     * throws on a missing `MediaItem.LocalConfiguration`.
      */
     internal fun absorbControllerSetMediaItems(mediaItems: List<MediaItem>): Boolean {
         val mediaId = browseTapMediaId(mediaItems)
@@ -1274,7 +1285,7 @@ class RadioPlaybackService : MediaLibraryService() {
             if (currentRequest?.streamUrl == mediaId) return true
             if (playFromBrowseTree(mediaId)) return true
         }
-        return mediaItems.isEmpty() || mediaItems.any { it.localConfiguration == null }
+        return true
     }
 
     /**
@@ -1307,6 +1318,23 @@ class RadioPlaybackService : MediaLibraryService() {
                 val target = pick(repository.getAllStations(), currentStreamUrl) ?: return@withLock
                 play(PlaybackRequest.of(target), target, PlayOrigin.IN_SESSION)
             }
+        }
+    }
+
+    /**
+     * A [startForegroundService] start was refused because the URL is not saved. [startForeground]
+     * meets the system's deadline. An idle player drops the promotion again. A station that is
+     * already playing keeps its notification: [PlayerNotificationManager.invalidate] reposts it
+     * after the temporary connecting notification.
+     */
+    private fun releaseUnsavedForegroundStart() {
+        val active =
+            player?.let { it.currentMediaItem != null && it.playbackState != Player.STATE_IDLE } == true
+        if (!startForegroundWithNotification(createConnectingNotification())) return
+        if (active) {
+            notificationManager?.invalidate()
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
     }
 
@@ -1445,31 +1473,13 @@ class RadioPlaybackService : MediaLibraryService() {
         ): ListenableFuture<MutableList<MediaItem>> =
             // Play through our own pipeline and return a URI-bearing item. Auto's legacy
             // playFromMediaId arrives with mediaId only; handing that to ExoPlayer NPEs (ADR-0055).
-            // Unknown ids (another controller's raw URI, a deleted station) are passed through with
-            // our metadata stamped on — an empty list is Media3's "failed to resolve" contract.
+            // An id that is not a library station resolves to an empty list, Media3's "could not
+            // resolve" result, so a controller cannot supply its own stream URI (ADR-0075).
             serviceScope.future {
                 val resolved = resolveBrowseTap(mediaItems)
-                val items =
-                    if (resolved.isNotEmpty()) {
-                        resolved
-                    } else {
-                        mediaItems
-                            .map { item ->
-                                item
-                                    .buildUpon()
-                                    .setMediaMetadata(
-                                        item.mediaMetadata
-                                            .buildUpon()
-                                            .setTitle(
-                                                currentRequest?.stationName
-                                                    ?: getString(R.string.unknown_station),
-                                            ).setArtist(getString(R.string.app_name))
-                                            .build(),
-                                    ).build()
-                            }.toMutableList()
-                    }
-                grantArtwork(controller.packageName, items)
-                items
+                if (resolved.isEmpty()) return@future mutableListOf()
+                grantArtwork(controller.packageName, resolved)
+                resolved
             }
     }
 

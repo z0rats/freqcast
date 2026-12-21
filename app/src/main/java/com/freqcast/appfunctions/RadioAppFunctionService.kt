@@ -49,13 +49,12 @@ abstract class BaseRadioAppFunctionService : AppFunctionService() {
     private val repository by lazy { RadioStationRepository.create(applicationContext) }
 
     /**
-     * Starts playing the saved station whose name matches [stationName].
+     * Starts playing the saved station whose display name matches [stationName]. If no saved
+     * station has that name, the call fails and nothing plays.
      *
      * @param stationName The station's display name, matched case-insensitively against the
      *   user's saved station list.
      * @return The matched station's name and stream URL.
-     * @throws AppFunctionElementNotFoundException If no saved station's name matches. Suggest the
-     *   user check the spelling, or add the station in the app first.
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun playStation(stationName: String): PlaybackActionResult =

@@ -11,3 +11,5 @@ Status: Accepted · Area: playback / Auto
 - Return the item and let the session `setMediaItems` through — plays the raw URL, skipping timeshift and the HLS `MediaSource`.
 
 **Supersedes.** The "returns an empty list" bullet of ADR-0028.
+
+**Superseded in part by ADR-0075.** An id that is not a library station returns an empty list, and every follow-up `setMediaItems` is swallowed, including one that carries a raw URI.

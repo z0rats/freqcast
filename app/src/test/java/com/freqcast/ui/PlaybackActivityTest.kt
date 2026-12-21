@@ -116,6 +116,7 @@ class PlaybackActivityTest {
     @Test
     fun `an auto-play launch starts the station right away`() {
         setOnline()
+        seed(RadioStation(name = "Jazz FM", streamUrl = "https://jazz", sortOrder = 0))
         launch(intentFor("Jazz FM", "https://jazz", autoPlay = true))
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -127,6 +128,7 @@ class PlaybackActivityTest {
     @Test
     fun `a plain launch just shows the station without starting it`() {
         setOnline()
+        seed(RadioStation(name = "Jazz FM", streamUrl = "https://jazz", sortOrder = 0))
         launch(intentFor("Jazz FM", "https://jazz", autoPlay = false))
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -136,6 +138,10 @@ class PlaybackActivityTest {
     @Test
     fun `a new auto-play intent switches to and starts the other station`() {
         setOnline()
+        seed(
+            RadioStation(name = "Jazz FM", streamUrl = "https://jazz", sortOrder = 0),
+            RadioStation(name = "Rock FM", streamUrl = "https://rock", sortOrder = 1),
+        )
         val controller =
             launch(intentFor("Jazz FM", "https://jazz", autoPlay = false))
 
@@ -147,11 +153,22 @@ class PlaybackActivityTest {
 
     @Test
     fun `auto-play without a network refuses with a toast`() {
+        seed(RadioStation(name = "Jazz FM", streamUrl = "https://jazz", sortOrder = 0))
         launch(intentFor("Jazz FM", "https://jazz", autoPlay = true))
         shadowOf(Looper.getMainLooper()).idle()
 
         assertNull(nextStartCommand())
         assertEquals(context.getString(R.string.error_network), ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `an auto-play launch for an unknown url does not start playback`() {
+        setOnline()
+        launch(intentFor("Other", "https://not-saved", autoPlay = true))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(nextStartCommand())
+        assertNull(ShadowToast.getTextOfLatestToast())
     }
 
     @Test
