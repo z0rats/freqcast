@@ -553,7 +553,11 @@ class DiscoverStationsViewModelTest {
 
             assertEquals("50000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
             assertEquals("100000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
-            assertEquals(listOf("Outer FM"), viewModel.uiState.value.results.map { it.name })
+            assertEquals(
+                listOf("Outer FM"),
+                viewModel.uiState.value.results
+                    .map { it.name },
+            )
         }
 
     @Test
