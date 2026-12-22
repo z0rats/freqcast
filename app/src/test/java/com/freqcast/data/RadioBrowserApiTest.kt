@@ -223,8 +223,8 @@ class RadioBrowserApiTest {
 
             val results = api.searchNearby(latitude = 52.5, longitude = 13.4, radiusMeters = 50_000)
 
-            assertEquals("geo_distance=50000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
-            assertEquals("geo_distance=100000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals("50000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals("100000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
             assertEquals(1, results.size)
             assertEquals("Outer FM", results[0].name)
             assertEquals(72.0, results[0].distanceKm)
