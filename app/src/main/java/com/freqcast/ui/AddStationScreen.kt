@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -347,6 +348,11 @@ fun AddStationScreen(
                                     .fillMaxWidth()
                                     .height(56.dp),
                             shape = MaterialTheme.shapes.medium,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    disabledContainerColor = MaterialTheme.colorScheme.primary,
+                                    disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
                         ) {
                             if (uiState.isSaving) {
                                 Row(

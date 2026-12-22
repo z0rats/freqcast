@@ -223,7 +223,7 @@ class StationUrlResolver(
                         fromBbcLive(normalizedUrl, bbcServiceId)?.let { return@withTimeoutOrNull Resolution.Found(it) }
                     }
                     onStage(ResolveStage.SEARCHING_DIRECTORY)
-                    when (val directoryResult = fromDirectory(host)) {
+                    when (val directoryResult = fromDirectory(normalizedUrl)) {
                         is DirectoryResult.Match -> {
                             Resolution.Found(directoryResult.station)
                         }
@@ -236,11 +236,25 @@ class StationUrlResolver(
                         }
 
                         DirectoryResult.NoMatch -> {
+                            val page = fetchPage(normalizedUrl)
+                            val redirectedUrl = page?.finalUrl
+                            val redirectedMatch =
+                                redirectedUrl
+                                    ?.takeUnless { sameHomepage(it, normalizedUrl) }
+                                    ?.let { fromDirectory(it) }
+                            if (redirectedMatch is DirectoryResult.Match) {
+                                return@withTimeoutOrNull Resolution.Found(redirectedMatch.station)
+                            }
+                            if (redirectedMatch is DirectoryResult.Ambiguous) {
+                                return@withTimeoutOrNull Resolution.Ambiguous(redirectedMatch.candidates)
+                            }
                             onStage(ResolveStage.SCANNING_PAGE)
-                            val html = fetchText(normalizedUrl)
+                            val pageUrl = redirectedUrl ?: normalizedUrl
+                            val pageHost = hostOf(pageUrl) ?: host
+                            val html = page?.body
                             val pageName = html?.let(::extractTitle)
-                            val pageFavicon = html?.let { extractFavicon(it, normalizedUrl) }
-                            val htmlResult = html?.let { fromHtml(it, normalizedUrl, host) }
+                            val pageFavicon = html?.let { extractFavicon(it, pageUrl) }
+                            val htmlResult = html?.let { fromHtml(it, pageUrl, pageHost) }
                             val resolved =
                                 htmlResult ?: webViewSniff?.let { sniff ->
                                     onStage(ResolveStage.RENDERING_PAGE)
@@ -248,7 +262,7 @@ class StationUrlResolver(
                                     // <title>/favicon are still the best name/icon candidates
                                     // available - don't lose them just because the regex scan
                                     // itself came up empty.
-                                    fromWebView(sniff, normalizedUrl, host) { tlsBlocked = true }?.let {
+                                    fromWebView(sniff, pageUrl, pageHost) { tlsBlocked = true }?.let {
                                         it.copy(name = it.name ?: pageName, favicon = it.favicon ?: pageFavicon)
                                     }
                                 }
@@ -275,7 +289,9 @@ class StationUrlResolver(
 
     /**
      * Stage 1: the directory may already carry this station, discoverable via its homepage field.
-     * Requires the exact-host match to be unique among the candidate set - Radio Browser is
+     * A root homepage matches on host; a non-root homepage matches on host and path first, then
+     * falls back to host so a pasted `/listen` page still finds a listing whose homepage is `/`
+     * (ADR-0079). Requires the match to be unique among the candidate set - Radio Browser is
      * community-submitted data, and it's common for several distinct stations (e.g. regional
      * affiliates of the same network) to all list the same parent-brand homepage. Picking
      * whichever one happens to have the most votes in that case would silently resolve to a
@@ -284,28 +300,51 @@ class StationUrlResolver(
      * that turns out unplayable is [DirectoryResult.NoMatch], not ambiguous - it's a different
      * failure mode (falls through to the scraping stages) from "several plausible candidates".
      */
-    private suspend fun fromDirectory(host: String): DirectoryResult {
-        val keyword = searchKeyword(host) ?: return DirectoryResult.NoMatch
-        val candidates =
-            try {
-                radioBrowserApi.search(keyword, RadioBrowserApi.SearchBy.NAME, limit = 50)
-            } catch (e: Exception) {
-                return DirectoryResult.NoMatch
-            }
-        val matches = candidates.filter { hostOf(it.homepage) == host }
-        return when {
-            matches.isEmpty() -> {
-                DirectoryResult.NoMatch
-            }
+    private suspend fun fromDirectory(homepageUrl: String): DirectoryResult {
+        val host = hostOf(homepageUrl) ?: return DirectoryResult.NoMatch
+        val path = homepagePath(homepageUrl)
+        if (path != "/") {
+            val pathKeywords = (searchKeywords(host) + pathSearchKeywords(homepageUrl)).distinct()
+            val pathResult =
+                lookupDirectory(pathKeywords) { listing ->
+                    homepageMatches(listing.homepage, homepageUrl)
+                }
+            if (pathResult != DirectoryResult.NoMatch) return pathResult
+        }
+        return lookupDirectory(searchKeywords(host)) { listing ->
+            hostOf(listing.homepage) == host
+        }
+    }
 
-            matches.size == 1 -> {
-                toResolvedStation(matches.single())?.let { DirectoryResult.Match(it) } ?: DirectoryResult.NoMatch
-            }
+    private suspend fun lookupDirectory(
+        keywords: List<String>,
+        matchesListing: (RadioBrowserStation) -> Boolean,
+    ): DirectoryResult {
+        if (keywords.isEmpty()) return DirectoryResult.NoMatch
+        for (keyword in keywords) {
+            val candidates =
+                try {
+                    radioBrowserApi.search(keyword, RadioBrowserApi.SearchBy.NAME, limit = 50)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            val matches = candidates.filter(matchesListing)
+            when {
+                matches.isEmpty() -> {
+                    continue
+                }
 
-            else -> {
-                DirectoryResult.Ambiguous(matches)
+                matches.size == 1 -> {
+                    return toResolvedStation(matches.single())?.let { DirectoryResult.Match(it) }
+                        ?: DirectoryResult.NoMatch
+                }
+
+                else -> {
+                    return DirectoryResult.Ambiguous(matches)
+                }
             }
         }
+        return DirectoryResult.NoMatch
     }
 
     /**
@@ -822,12 +861,97 @@ class StationUrlResolver(
         return base.resolve(ref)?.toString()
     }
 
-    /** The registrable-ish label RadioBrowser station names tend to contain, e.g. "silver" from "silver.ru". */
+    /**
+     * The registrable-ish label RadioBrowser station names tend to contain, e.g. "silver" from
+     * "silver.ru". Country-code second-level suffixes (`co.uk`, `com.au`) are skipped so
+     * `heart.co.uk` yields `heart`.
+     */
     internal fun searchKeyword(host: String): String? {
         val labels = host.split(".")
         if (labels.size < 2) return null
-        return labels[labels.size - 2].takeIf { it.length >= 3 }
+        val suffixLabels =
+            if (labels.size >= 3 && labels[labels.size - 2] in SECOND_LEVEL_SUFFIXES) {
+                3
+            } else {
+                2
+            }
+        return labels[labels.size - suffixLabels].takeIf { it.length >= 3 }
     }
+
+    /**
+     * Directory name-search keys for [host]: the concatenated domain label first, then spaced
+     * variants. Radio Browser's `name` filter is a substring match, so `"classicfm"` misses a
+     * listing named `"Classic FM"` even when that listing's homepage host is `classicfm.com`.
+     * A later key is tried only when the previous one produced no homepage-host match.
+     */
+    internal fun searchKeywords(host: String): List<String> {
+        val primary = searchKeyword(host) ?: return emptyList()
+        val keywords = linkedSetOf(primary)
+        val hyphenSpaced =
+            primary
+                .replace('-', ' ')
+                .replace('_', ' ')
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+        if (hyphenSpaced.isNotBlank()) keywords += hyphenSpaced
+        DIRECTORY_LABEL_SUFFIXES.forEach { suffix ->
+            if (primary.endsWith(suffix)) {
+                val prefix = primary.removeSuffix(suffix).trimEnd('-', '_')
+                if (prefix.length >= 3) keywords += "$prefix $suffix"
+            }
+        }
+        if (primary.startsWith("radio") && primary.length >= 6) {
+            val rest = primary.removePrefix("radio").trimStart('-', '_')
+            if (rest.isNotEmpty()) keywords += "radio $rest"
+        }
+        return keywords.toList()
+    }
+
+    /**
+     * Last path segment of a non-root homepage, plus its spaced form. A redirected station page
+     * such as `/jazz-fm` is often the only searchable name once the original host has moved.
+     */
+    internal fun pathSearchKeywords(url: String): List<String> {
+        val segment =
+            homepagePath(url)
+                .substringAfterLast('/')
+                .trim()
+        if (segment.length < 3) return emptyList()
+        val keywords = linkedSetOf(segment)
+        val spaced =
+            segment
+                .replace('-', ' ')
+                .replace('_', ' ')
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+        if (spaced.isNotBlank()) keywords += spaced
+        return keywords.toList()
+    }
+
+    internal fun homepagePath(url: String): String =
+        try {
+            withScheme(url)
+                .toHttpUrlOrNull()
+                ?.encodedPath
+                ?.trimEnd('/')
+                ?.ifEmpty { "/" }
+                ?.lowercase()
+                ?: "/"
+        } catch (e: Exception) {
+            "/"
+        }
+
+    internal fun homepageMatches(
+        listingHomepage: String,
+        targetUrl: String,
+    ): Boolean =
+        hostOf(listingHomepage) == hostOf(targetUrl) &&
+            homepagePath(listingHomepage) == homepagePath(targetUrl)
+
+    internal fun sameHomepage(
+        left: String,
+        right: String,
+    ): Boolean = homepageMatches(left, right)
 
     internal fun hostOf(url: String): String? =
         try {
@@ -863,7 +987,16 @@ class StationUrlResolver(
     private fun fetchText(
         url: String,
         headers: Map<String, String> = emptyMap(),
-    ): String? =
+    ): String? = fetchPage(url, headers)?.body
+
+    /**
+     * GETs [url] as text and keeps the URL after redirects. Directory matching uses that final
+     * homepage when the pasted host has moved (ADR-0079).
+     */
+    private fun fetchPage(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): FetchedPage? =
         try {
             val requestBuilder =
                 Request
@@ -872,11 +1005,23 @@ class StationUrlResolver(
                     .header("User-Agent", STREAM_USER_AGENT)
             headers.forEach { (name, value) -> requestBuilder.header(name, value) }
             client.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) null else response.peekBody(MAX_FETCH_BYTES).string()
+                if (!response.isSuccessful) {
+                    null
+                } else {
+                    FetchedPage(
+                        finalUrl = response.request.url.toString(),
+                        body = response.peekBody(MAX_FETCH_BYTES).string(),
+                    )
+                }
             }
         } catch (e: Exception) {
             null
         }
+
+    private data class FetchedPage(
+        val finalUrl: String,
+        val body: String,
+    )
 
     /** A stream-URL-shaped match plus the text just before it, used only to disambiguate in [rank]. */
     internal data class Candidate(
@@ -959,6 +1104,17 @@ class StationUrlResolver(
         /** Excluded from [rank]'s context-overlap scoring: generic enough to match almost any radio site's domain. */
         private val GENERIC_WORDS =
             setOf("radio", "live", "stream", "station", "online", "music", "player", "net", "www", "http", "https")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        /**
+         * Second-level labels that are part of a public suffix, not the station's own name.
+         * `heart.co.uk` must search `heart`; taking `co` skips the directory entirely.
+         */
+        private val SECOND_LEVEL_SUFFIXES =
+            setOf("co", "com", "org", "net", "ac", "gov", "edu", "or", "ne", "nom", "gob", "go", "ltd", "plc")
+
+        /** Concatenated domain endings that station names usually write as a separate word. */
+        private val DIRECTORY_LABEL_SUFFIXES = listOf("radio", "fm")
         private val WORD_REGEX = Regex("[A-Za-z]+")
         private val AUDIO_SRC_REGEX =
             Regex("""<(?:audio|source)\b[^>]*\bsrc=["']([^"']+)["']""", RegexOption.IGNORE_CASE)

@@ -537,6 +537,26 @@ class DiscoverStationsViewModelTest {
         }
 
     @Test
+    fun `searchNearby widens to 100km when 50km is empty`() =
+        runTest {
+            server.enqueue(MockResponse().setBody("[]"))
+            server.enqueue(
+                MockResponse().setBody(
+                    """[{"name":"Outer FM","url":"http://example.com/outer","geo_distance":72000.0}]""",
+                ),
+            )
+            val viewModel = createViewModel(testScheduler, nearbyLocationProvider())
+            advanceUntilIdle()
+
+            viewModel.searchNearby()
+            awaitTrue { viewModel.uiState.value.hasSearched }
+
+            assertEquals("50000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals("100000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals(listOf("Outer FM"), viewModel.uiState.value.results.map { it.name })
+        }
+
+    @Test
     fun `searchNearby sets discover_search_error instead of crashing when the API call throws`() =
         runTest {
             // Same MAX_RETRIES(3)-plus-final-attempt shape as loadDefaultBrowse's equivalent test -

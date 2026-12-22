@@ -212,6 +212,40 @@ class RadioBrowserApiTest {
         }
 
     @Test
+    fun `searchNearby doubles the radius once when the first radius is empty`() =
+        runTest {
+            server.enqueue(MockResponse().setBody("[]"))
+            server.enqueue(
+                MockResponse().setBody(
+                    """[{"name":"Outer FM","url":"http://example.com/outer","geo_distance":72000.0}]""",
+                ),
+            )
+
+            val results = api.searchNearby(latitude = 52.5, longitude = 13.4, radiusMeters = 50_000)
+
+            assertEquals("geo_distance=50000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals("geo_distance=100000", server.takeRequest().requestUrl?.queryParameter("geo_distance"))
+            assertEquals(1, results.size)
+            assertEquals("Outer FM", results[0].name)
+            assertEquals(72.0, results[0].distanceKm)
+        }
+
+    @Test
+    fun `searchNearby does not widen the radius when the first search already has stations`() =
+        runTest {
+            server.enqueue(
+                MockResponse().setBody(
+                    """[{"name":"Local FM","url":"http://example.com/local","geo_distance":2500.0}]""",
+                ),
+            )
+
+            val results = api.searchNearby(latitude = 52.5, longitude = 13.4, radiusMeters = 50_000)
+
+            assertEquals(1, server.requestCount)
+            assertEquals("Local FM", results[0].name)
+        }
+
+    @Test
     fun `searchNearby still reads the older distance field`() =
         runTest {
             server.enqueue(

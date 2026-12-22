@@ -860,15 +860,21 @@
     return fetchStations(p);
   }
   function topStations() { return fetchStations({ limit: 30, hidebroken: 'true', order: 'votes', reverse: 'true' }); }
+  function rankNearby(stations) {
+    return stations.slice().sort(function (a, b) {
+      var da = a.distanceKm == null ? Infinity : a.distanceKm;
+      var db = b.distanceKm == null ? Infinity : b.distanceKm;
+      return da - db;
+    }).slice(0, 30);
+  }
   function searchNearby(lat, lon) {
     // The directory ignores order=distance and sorts by name, so rank the radius locally.
+    // Empty 50 km is retried once at 100 km (ADR-0080).
     return fetchStations({ geo_lat: lat, geo_long: lon, geo_distance: 50000, limit: 10000, hidebroken: 'true' })
       .then(function (stations) {
-        return stations.slice().sort(function (a, b) {
-          var da = a.distanceKm == null ? Infinity : a.distanceKm;
-          var db = b.distanceKm == null ? Infinity : b.distanceKm;
-          return da - db;
-        }).slice(0, 30);
+        if (stations.length) return rankNearby(stations);
+        return fetchStations({ geo_lat: lat, geo_long: lon, geo_distance: 100000, limit: 10000, hidebroken: 'true' })
+          .then(rankNearby);
       });
   }
   // The app filters a locally cached copy of /json/tags by prefix; the demo asks the API instead
@@ -1031,7 +1037,7 @@
     });
   }
 
-  // NEARBY: rationale dialog → browser geolocation prompt → search around the fix (50 km)
+  // NEARBY: rationale dialog → browser geolocation prompt → search around the fix (50 km, then 100 km once)
   function requestNearby() {
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'geolocation' }).then(function (p) {

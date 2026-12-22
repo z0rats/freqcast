@@ -301,7 +301,12 @@ class AddStationViewModel(
      */
     fun selectCandidate(candidate: RadioBrowserStation) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(candidateStations = null, isSaving = true, savingStageRes = null)
+            _uiState.value =
+                _uiState.value.copy(
+                    candidateStations = null,
+                    isSaving = true,
+                    savingStageRes = R.string.stage_checking_url,
+                )
             try {
                 val resolved = stationUrlResolver.resolveCandidate(candidate)
                 if (resolved == null) {

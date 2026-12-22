@@ -293,6 +293,339 @@ class StationUrlResolverTest {
         }
 
     @Test
+    fun `resolve retries a spaced directory keyword when the concatenated domain label misses`() =
+        runTest {
+            // Radio Browser name search is a substring match: "classicfm" does not hit "Classic FM".
+            // The homepage host is still classicfm.test, so a second search for "classic fm" can
+            // recover the listing. Several sister streams share that host, so the outcome is the
+            // existing ambiguous picker (ADR-0037), not a guessed unique station.
+            val homepageUrl = "http://classicfm.test:${server.port}/"
+            val searchNames = mutableListOf<String>()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val path = request.path.orEmpty()
+                        if (!path.startsWith("/json/stations/search")) {
+                            return MockResponse().setResponseCode(404)
+                        }
+                        val name = request.requestUrl?.queryParameter("name").orEmpty()
+                        searchNames += name
+                        return if (name == "classic fm") {
+                            MockResponse().setBody(
+                                """
+                                [{"name":"Classic FM","url":"http://classicfm.test:${server.port}/stream",
+                                  "homepage":"$homepageUrl","stationuuid":"cfm-1"},
+                                 {"name":"Classic FM HD","url":"http://classicfm.test:${server.port}/hd",
+                                  "homepage":"$homepageUrl","stationuuid":"cfm-hd"}]
+                                """.trimIndent(),
+                            )
+                        } else {
+                            MockResponse().setBody(
+                                """[{"name":"ClassicFM-M-Movies","url":"http://elsewhere.example/stream",
+                                  "homepage":"https://superradio.cc/"}]""",
+                            )
+                        }
+                    }
+                }
+
+            val result = resolver().resolveHomepage(homepageUrl)
+
+            val candidates = (result as Resolution.Ambiguous).candidates
+            assertEquals(setOf("Classic FM", "Classic FM HD"), candidates.map { it.name }.toSet())
+            assertEquals(listOf("classicfm", "classic fm"), searchNames)
+        }
+
+    @Test
+    fun `resolve searches the directory for a co-uk homepage using the registrable label`() =
+        runTest {
+            val homepageUrl = "http://heart.co.uk:${server.port}/"
+            val searchNames = mutableListOf<String>()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.path.orEmpty().startsWith("/json/stations/search") -> {
+                                searchNames += request.requestUrl?.queryParameter("name").orEmpty()
+                                MockResponse().setBody(
+                                    """[{"name":"Heart UK","url":"http://heart.co.uk:${server.port}/stream",
+                                      "homepage":"$homepageUrl","stationuuid":"heart-1"}]""",
+                                )
+                            }
+
+                            request.path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setBody("<html><head><title>Heart</title></head></html>")
+                            }
+                        }
+                }
+
+            val result = resolver().resolveStation(homepageUrl)
+
+            assertEquals("http://heart.co.uk:${server.port}/stream", result?.streamUrl)
+            assertEquals(listOf("heart"), searchNames)
+        }
+
+    @Test
+    fun `resolve uses a unique spaced-keyword directory match when the concatenated label misses`() =
+        runTest {
+            val homepageUrl = "http://classicfm.test:${server.port}/"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.path.orEmpty().startsWith("/json/stations/search") -> {
+                                val name = request.requestUrl?.queryParameter("name").orEmpty()
+                                if (name == "classic fm") {
+                                    MockResponse().setBody(
+                                        """[{"name":"Classic FM","url":"http://classicfm.test:${server.port}/stream",
+                                          "homepage":"$homepageUrl","stationuuid":"cfm-1"}]""",
+                                    )
+                                } else {
+                                    MockResponse().setBody("[]")
+                                }
+                            }
+
+                            request.path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setBody("<html><head><title>Classic FM</title></head></html>")
+                            }
+                        }
+                }
+
+            val result = resolver().resolveStation(homepageUrl)
+
+            assertEquals("http://classicfm.test:${server.port}/stream", result?.streamUrl)
+            assertEquals("cfm-1", result?.radioBrowserUuid)
+            assertEquals("Classic FM", result?.name)
+        }
+
+    @Test
+    fun `resolve matches a directory listing on the homepage URL after a redirect`() =
+        runTest {
+            // jazzfm.test redirects to a network page whose path names the station. The listing's
+            // homepage is that final URL, so a host-only match against jazzfm.test misses it.
+            val pastedUrl = "http://jazzfm.test:${server.port}/"
+            val redirectedHomepage = "http://rayo.test:${server.port}/jazz-fm"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val path = request.path.orEmpty()
+                        val host = request.requestUrl?.host.orEmpty()
+                        return when {
+                            path.startsWith("/json/stations/search") -> {
+                                val name = request.requestUrl?.queryParameter("name").orEmpty()
+                                if (name == "jazz fm" || name == "jazz-fm") {
+                                    MockResponse().setBody(
+                                        """[{"name":"Jazz FM","url":"http://jazzfm.test:${server.port}/stream",
+                                          "homepage":"$redirectedHomepage","stationuuid":"jazz-uk"}]""",
+                                    )
+                                } else {
+                                    MockResponse().setBody("[]")
+                                }
+                            }
+
+                            host == "jazzfm.test" && path == "/" -> {
+                                MockResponse()
+                                    .setResponseCode(302)
+                                    .setHeader("Location", redirectedHomepage)
+                            }
+
+                            path == "/jazz-fm" -> {
+                                MockResponse().setBody(
+                                    """<html><body>
+                                      <audio src="http://rayo.test:${server.port}/sister.mp3"></audio>
+                                    </body></html>""",
+                                )
+                            }
+
+                            path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setResponseCode(404)
+                            }
+                        }
+                    }
+                }
+
+            val result = resolver().resolveStation(pastedUrl)
+
+            assertEquals("http://jazzfm.test:${server.port}/stream", result?.streamUrl)
+            assertEquals("jazz-uk", result?.radioBrowserUuid)
+            assertEquals("Jazz FM", result?.name)
+        }
+
+    @Test
+    fun `resolve reports ambiguous candidates when several listings share the redirected homepage`() =
+        runTest {
+            val pastedUrl = "http://planetrock.test:${server.port}/"
+            val redirectedHomepage = "http://rayo.test:${server.port}/planet-rock"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val path = request.path.orEmpty()
+                        val host = request.requestUrl?.host.orEmpty()
+                        return when {
+                            path.startsWith("/json/stations/search") -> {
+                                val name = request.requestUrl?.queryParameter("name").orEmpty()
+                                if (name == "planet rock" || name == "planet-rock") {
+                                    MockResponse().setBody(
+                                        """
+                                        [{"name":"Planet Rock","url":"http://planetrock.test:${server.port}/aac",
+                                          "homepage":"$redirectedHomepage","stationuuid":"pr-aac"},
+                                         {"name":"Planet Rock MP3","url":"http://planetrock.test:${server.port}/mp3",
+                                          "homepage":"$redirectedHomepage","stationuuid":"pr-mp3"}]
+                                        """.trimIndent(),
+                                    )
+                                } else {
+                                    MockResponse().setBody("[]")
+                                }
+                            }
+
+                            host == "planetrock.test" && path == "/" -> {
+                                MockResponse()
+                                    .setResponseCode(302)
+                                    .setHeader("Location", redirectedHomepage)
+                            }
+
+                            path == "/planet-rock" -> {
+                                MockResponse().setBody("<html></html>")
+                            }
+
+                            else -> {
+                                MockResponse().setResponseCode(404)
+                            }
+                        }
+                    }
+                }
+
+            val result = resolver().resolveHomepage(pastedUrl)
+
+            val candidates = (result as Resolution.Ambiguous).candidates
+            assertEquals(setOf("Planet Rock", "Planet Rock MP3"), candidates.map { it.name }.toSet())
+        }
+
+    @Test
+    fun `resolve ignores a sister listing on the same redirected host with a different path`() =
+        runTest {
+            val pastedUrl = "http://jazzfm.test:${server.port}/"
+            val jazzHomepage = "http://rayo.test:${server.port}/jazz-fm"
+            val planetHomepage = "http://rayo.test:${server.port}/planet-rock"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val path = request.path.orEmpty()
+                        val host = request.requestUrl?.host.orEmpty()
+                        return when {
+                            path.startsWith("/json/stations/search") -> {
+                                MockResponse().setBody(
+                                    """
+                                    [{"name":"Jazz FM","url":"http://jazzfm.test:${server.port}/stream",
+                                      "homepage":"$jazzHomepage","stationuuid":"jazz-uk"},
+                                     {"name":"Planet Rock","url":"http://planetrock.test:${server.port}/stream",
+                                      "homepage":"$planetHomepage","stationuuid":"pr-1"}]
+                                    """.trimIndent(),
+                                )
+                            }
+
+                            host == "jazzfm.test" && path == "/" -> {
+                                MockResponse()
+                                    .setResponseCode(302)
+                                    .setHeader("Location", jazzHomepage)
+                            }
+
+                            path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setBody("<html></html>")
+                            }
+                        }
+                    }
+                }
+
+            val result = resolver().resolveStation(pastedUrl)
+
+            assertEquals("http://jazzfm.test:${server.port}/stream", result?.streamUrl)
+            assertEquals("jazz-uk", result?.radioBrowserUuid)
+        }
+
+    @Test
+    fun `resolve matches a directory listing when the pasted homepage already has the station path`() =
+        runTest {
+            val homepageUrl = "http://rayo.test:${server.port}/jazz-fm"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.path.orEmpty().startsWith("/json/stations/search") -> {
+                                val name = request.requestUrl?.queryParameter("name").orEmpty()
+                                if (name == "jazz fm" || name == "jazz-fm") {
+                                    MockResponse().setBody(
+                                        """[{"name":"Jazz FM","url":"http://rayo.test:${server.port}/stream",
+                                          "homepage":"$homepageUrl","stationuuid":"jazz-uk"}]""",
+                                    )
+                                } else {
+                                    MockResponse().setBody("[]")
+                                }
+                            }
+
+                            request.path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setBody("<html></html>")
+                            }
+                        }
+                }
+
+            val result = resolver().resolveStation(homepageUrl)
+
+            assertEquals("http://rayo.test:${server.port}/stream", result?.streamUrl)
+            assertEquals("jazz-uk", result?.radioBrowserUuid)
+        }
+
+    @Test
+    fun `resolve still host-matches a root listing when the pasted homepage has a deeper path`() =
+        runTest {
+            val homepageUrl = "http://myradio.test:${server.port}/listen"
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.path.orEmpty().startsWith("/json/stations/search") -> {
+                                MockResponse().setBody(
+                                    """[{"name":"My Radio","url":"http://myradio.test:${server.port}/stream",
+                                      "homepage":"http://myradio.test:${server.port}/","stationuuid":"my-1"}]""",
+                                )
+                            }
+
+                            request.path == "/stream" -> {
+                                MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg")
+                            }
+
+                            else -> {
+                                MockResponse().setBody("<html></html>")
+                            }
+                        }
+                }
+
+            val result = resolver().resolveStation(homepageUrl)
+
+            assertEquals("http://myradio.test:${server.port}/stream", result?.streamUrl)
+            assertEquals("my-1", result?.radioBrowserUuid)
+        }
+
+    @Test
     fun `resolve skips a directory match with a different homepage and scrapes the page instead`() =
         runTest {
             val homepageUrl = "http://myradio.test:${server.port}/"
@@ -931,6 +1264,8 @@ class StationUrlResolverTest {
     fun `searchKeyword extracts the second-level label`() {
         assertEquals("silver", resolver().searchKeyword("silver.ru"))
         assertEquals("kursradio", resolver().searchKeyword("kursradio.live"))
+        assertEquals("heart", resolver().searchKeyword("heart.co.uk"))
+        assertEquals("classicfm", resolver().searchKeyword("classicfm.com"))
     }
 
     @Test
@@ -941,6 +1276,23 @@ class StationUrlResolverTest {
     @Test
     fun `searchKeyword returns null when the label is too short to be meaningful`() {
         assertNull(resolver().searchKeyword("a.ru"))
+    }
+
+    @Test
+    fun `searchKeywords adds a spaced form of a concatenated fm or radio label`() {
+        assertEquals(listOf("classicfm", "classic fm"), resolver().searchKeywords("classicfm.com"))
+        assertEquals(listOf("capitalfm", "capital fm"), resolver().searchKeywords("capitalfm.com"))
+        assertEquals(listOf("smoothradio", "smooth radio"), resolver().searchKeywords("smoothradio.com"))
+        assertEquals(listOf("kursradio", "kurs radio"), resolver().searchKeywords("kursradio.live"))
+        assertEquals(listOf("classic-fm", "classic fm"), resolver().searchKeywords("classic-fm.com"))
+        assertEquals(listOf("radiox", "radio x"), resolver().searchKeywords("radiox.co.uk"))
+    }
+
+    @Test
+    fun `searchKeywords keeps a single keyword when the label is already one word`() {
+        assertEquals(listOf("myradio"), resolver().searchKeywords("myradio.test"))
+        assertEquals(listOf("silver"), resolver().searchKeywords("silver.ru"))
+        assertEquals(listOf("heart"), resolver().searchKeywords("heart.co.uk"))
     }
 
     @Test

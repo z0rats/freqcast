@@ -44,6 +44,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 
 /**
  * [AddStationScreen] over a real [AddStationViewModel], in-memory Room and a real
@@ -254,6 +255,32 @@ class AddStationScreenTest {
         composeTestRule.onNodeWithText("Nova Lyon").performClick()
         composeTestRule.awaitCondition { savedCount == 1 }
         assertEquals(server.url("/lyon.mp3").toString(), stations().single().streamUrl)
+    }
+
+    @Test
+    fun `picking a candidate shows the checking-link stage on the save button`() {
+        val homepage = "http://myradio.test:${server.port}/"
+        routes["/"] = MockResponse().setHeader("Content-Type", "text/html")
+        routes["/json/stations/search"] =
+            MockResponse().setBody(
+                """
+                [{"name":"Nova Paris","url":"${server.url("/paris.mp3")}","homepage":"$homepage"},
+                 {"name":"Nova Lyon","url":"${server.url("/lyon.mp3")}","homepage":"$homepage"}]
+                """.trimIndent(),
+            )
+        routes["/lyon.mp3"] =
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "audio/mpeg")
+                .setHeadersDelay(1500, TimeUnit.MILLISECONDS)
+        show()
+        type(R.string.stream_url, homepage)
+        save()
+        awaitText(context.getString(R.string.candidate_picker_title))
+
+        composeTestRule.onNodeWithText("Nova Lyon").performClick()
+        awaitText(context.getString(R.string.stage_checking_url))
+        composeTestRule.awaitCondition { savedCount == 1 }
     }
 
     @Test

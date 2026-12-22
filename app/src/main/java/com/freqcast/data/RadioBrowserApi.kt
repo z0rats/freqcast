@@ -109,12 +109,24 @@ class RadioBrowserApi(
      * The directory maps an unknown `order` value to name, and `distance` is not a supported
      * order, so this fetches the radius with an explicit high [NEARBY_FETCH_LIMIT] and ranks
      * locally by [RadioBrowserStation.distanceKm] before keeping [limit] (ADR-0076).
+     * An empty first radius is retried once at twice the metres (ADR-0080).
      */
     suspend fun searchNearby(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
         limit: Int = 30,
+    ): List<RadioBrowserStation> {
+        val first = fetchNearbyRadius(latitude, longitude, radiusMeters, limit)
+        if (first.isNotEmpty()) return first
+        return fetchNearbyRadius(latitude, longitude, radiusMeters * 2, limit)
+    }
+
+    private suspend fun fetchNearbyRadius(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int,
+        limit: Int,
     ): List<RadioBrowserStation> =
         fetchStations {
             addQueryParameter("geo_lat", latitude.toString())

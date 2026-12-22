@@ -109,3 +109,6 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0075](0075-playback-urls-must-be-saved.md) | A start command plays only a URL the user already saved | playback |
 | [0076](0076-nearby-ranks-locally-by-geo-distance.md) | Nearby reads `geo_distance` and ranks the radius locally | discovery |
 | [0077](0077-radio-browser-contract-check-is-scheduled.md) | The live Radio Browser contract check runs on a schedule | CI |
+| [0078](0078-directory-search-spaced-domain-keywords.md) | Directory lookup retries spaced domain-label keywords | discovery |
+| [0079](0079-directory-match-follows-homepage-redirects.md) | Directory lookup follows a homepage redirect and can match a station path | discovery |
+| [0080](0080-nearby-widens-radius-once.md) | Nearby doubles the radius once when the first search is empty | discovery |
