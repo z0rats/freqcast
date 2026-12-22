@@ -25,3 +25,4 @@ Every screen and component has a `createComposeRule()` test (`*ScreenTest`, `ui/
 - `test` + `verifyRoborazziDebug` run as **one** `./gradlew` invocation — ADR-0019.
 - `koverXmlReportDebug` is its own step with `timeout-minutes: 8` + `continue-on-error: true` — ADR-0020 (and its *Revisit* if it hangs again).
 - Coverage is informational only — ADR-0016.
+- The live Radio Browser contract check is a scheduled workflow, not part of pull-request CI — ADR-0077.

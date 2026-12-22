@@ -1,0 +1,66 @@
+name: Radio Browser API contract
+
+on:
+  schedule:
+    # 07:00 UTC on Tuesdays. Live mirrors are outside this repo, so this is not a PR gate.
+    - cron: '0 7 * * 2'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: radio-browser-api
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check live Radio Browser contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check live API
+        id: check
+        run: python3 .github/scripts/check-radio-browser-api.py
+
+      - name: Open or update failure issue
+        if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Radio Browser API contract check failed"
+          body=$(cat <<EOF
+          The scheduled live check of the Radio Browser API failed.
+
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          Unit tests use frozen JSON, so this job is the signal that the directory schema or the endpoints Freqcast calls have changed.
+          EOF
+          )
+          existing=$(gh issue list --state open --json number,title --jq '.[] | select(.title == "Radio Browser API contract check failed") | .number' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+      - name: Close recovered failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Radio Browser API contract check failed"
+          existing=$(gh issue list --state open --json number,title --jq '.[] | select(.title == "Radio Browser API contract check failed") | .number' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "The live Radio Browser contract check passed again."
+          fi

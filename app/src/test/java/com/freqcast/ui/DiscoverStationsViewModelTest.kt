@@ -515,7 +515,9 @@ class DiscoverStationsViewModelTest {
     fun `searchNearby sends the resolved location and populates results`() =
         runTest {
             server.enqueue(
-                MockResponse().setBody("""[{"name":"Local FM","url":"http://example.com/local","distance":1200.0}]"""),
+                MockResponse().setBody(
+                    """[{"name":"Local FM","url":"http://example.com/local","geo_distance":1200.0}]""",
+                ),
             )
             val viewModel = createViewModel(testScheduler, nearbyLocationProvider())
             advanceUntilIdle()

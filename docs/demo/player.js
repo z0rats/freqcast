@@ -839,7 +839,7 @@
         uuid: o.stationuuid || '', name: name, url: url, tags: String(o.tags || ''), bitrate: o.bitrate | 0,
         hls: o.hls === 1, countryCode: o.countrycode || '', codec: o.codec || '', votes: o.votes | 0,
         homepage: o.homepage || '', favicon: o.favicon || '',
-        distanceKm: typeof o.distance === 'number' ? o.distance / 1000 : null, sslError: o.ssl_error === 1
+        distanceKm: typeof o.geo_distance === 'number' ? o.geo_distance / 1000 : (typeof o.distance === 'number' ? o.distance / 1000 : null), sslError: o.ssl_error === 1
       });
     });
     return out;
@@ -861,7 +861,15 @@
   }
   function topStations() { return fetchStations({ limit: 30, hidebroken: 'true', order: 'votes', reverse: 'true' }); }
   function searchNearby(lat, lon) {
-    return fetchStations({ geo_lat: lat, geo_long: lon, geo_distance: 50000, limit: 30, hidebroken: 'true', order: 'distance' });
+    // The directory ignores order=distance and sorts by name, so rank the radius locally.
+    return fetchStations({ geo_lat: lat, geo_long: lon, geo_distance: 50000, limit: 10000, hidebroken: 'true' })
+      .then(function (stations) {
+        return stations.slice().sort(function (a, b) {
+          var da = a.distanceKm == null ? Infinity : a.distanceKm;
+          var db = b.distanceKm == null ? Infinity : b.distanceKm;
+          return da - db;
+        }).slice(0, 30);
+      });
   }
   // The app filters a locally cached copy of /json/tags by prefix; the demo asks the API instead
   function suggestTags(prefix) {

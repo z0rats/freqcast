@@ -9,6 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -103,11 +104,11 @@ class RadioBrowserApi(
         }
 
     /**
-     * Searches for stations near [latitude]/[longitude] (`geo_lat`/`geo_long`), sorted
-     * server-side by proximity (`order=distance`) rather than by client-side computation —
-     * matches [search]'s "let the directory do the ranking" approach. [radiusMeters] uses the
-     * directory's own `geo_distance` filter param, so stations outside it are excluded before
-     * they ever reach this app, not filtered client-side after the fact.
+     * Searches for stations near [latitude]/[longitude] (`geo_lat`/`geo_long`). [radiusMeters]
+     * uses the directory's `geo_distance` filter, so stations outside it never reach this app.
+     * The directory maps an unknown `order` value to name, and `distance` is not a supported
+     * order, so this fetches the radius with an explicit high [NEARBY_FETCH_LIMIT] and ranks
+     * locally by [RadioBrowserStation.distanceKm] before keeping [limit] (ADR-0076).
      */
     suspend fun searchNearby(
         latitude: Double,
@@ -119,10 +120,10 @@ class RadioBrowserApi(
             addQueryParameter("geo_lat", latitude.toString())
             addQueryParameter("geo_long", longitude.toString())
             addQueryParameter("geo_distance", radiusMeters.toString())
-            addQueryParameter("limit", limit.toString())
+            addQueryParameter("limit", NEARBY_FETCH_LIMIT.toString())
             addQueryParameter("hidebroken", "true")
-            addQueryParameter("order", "distance")
-        }
+        }.sortedWith(compareBy(nullsLast()) { it.distanceKm })
+            .take(limit)
 
     /**
      * The directory's full tag catalog (~11k entries worldwide), used to seed
@@ -313,13 +314,24 @@ class RadioBrowserApi(
                     votes = obj.optInt("votes", 0),
                     homepage = obj.optString("homepage"),
                     favicon = obj.optString("favicon"),
-                    distanceKm = if (obj.has("distance")) obj.optDouble("distance") / 1000.0 else null,
+                    distanceKm = distanceMeters(obj)?.div(1000.0),
                     sslError = obj.optInt("ssl_error", 0) == 1,
                 ),
             )
         }
         return stations
     }
+
+    /** Metres from the search point. Current responses use `geo_distance`; older ones used `distance`. */
+    private fun distanceMeters(obj: JSONObject): Double? =
+        sequenceOf("geo_distance", "distance")
+            .mapNotNull { key ->
+                if (!obj.has(key) || obj.isNull(key)) {
+                    null
+                } else {
+                    obj.optDouble(key, Double.NaN).takeUnless { it.isNaN() }
+                }
+            }.firstOrNull()
 
     companion object {
         private const val TAG = "RadioBrowserApi"
@@ -331,5 +343,12 @@ class RadioBrowserApi(
 
         /** Comfortably above the real catalog's current ~11.9k size (see [fetchTags]'s doc). */
         private const val TAGS_FETCH_LIMIT = 50_000
+
+        /**
+         * Nearby ranking is local (ADR-0076), so the request must see the whole radius before
+         * [searchNearby] keeps the nearest rows. The directory's default station-search limit is
+         * 1000; a 50 km radius around a dense city is currently a few hundred stations.
+         */
+        private const val NEARBY_FETCH_LIMIT = 10_000
     }
 }

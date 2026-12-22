@@ -7,6 +7,7 @@
 - `data/RadioBrowserApi.kt`: own `OkHttpClient` + `org.json` (ADR-0001), hits `https://all.api.radio-browser.info/` (round-robins mirrors). `baseUrl`/`client` are constructor params for `MockWebServer` tests.
 - `search()` sorts by `order=votes`, matching the star badge (`util/VoteCountFormatter.format()`, shown when `votes > 0`). `registerClick()`: ADR-0023.
 - `fetchTags()` **must** pass an explicit `limit` — ADR-0043.
+- Live contract check (fields, search, nearby `geo_distance`, tags, click) runs on a schedule, not on pull requests — ADR-0077.
 
 ## Main-screen catalog fallback
 
@@ -23,7 +24,7 @@
 
 ## "Near me"
 
-- `DiscoverSearchMode.NEARBY`: no `TextField`; one-shot permission-then-search flow. `RadioBrowserApi.searchNearby()` uses `geo_lat`/`geo_long`/`geo_distance`/`order=distance`; `distanceKm` (only set for this call) shows as `"📍 2.3 km"`.
+- `DiscoverSearchMode.NEARBY`: no `TextField`; one-shot permission-then-search flow. `RadioBrowserApi.searchNearby()` uses `geo_lat`/`geo_long`/`geo_distance`, reads metres from `geo_distance`, and ranks the radius locally — ADR-0076. `distanceKm` shows as `"📍 2.3 km"`.
 - `util/LocationProvider.kt` and the radius/timeout/retry-on-resume behavior — ADR-0042. The ON_RESUME observer reads `uiState` via `rememberUpdatedState` since its `DisposableEffect` is keyed only on `lifecycleOwner`.
 - Permission flow lives in `DiscoverStationsScreen` (ViewModel has no permission APIs): `checkSelfPermission` → rationale `AlertDialog` → `RequestPermission()`. Grant → `searchNearby()`; denial → `onLocationPermissionDenied()` sets an inline hint under the chip row.
 - **Emulator**: the simulated GPS gives no fix from the in-app location toggle alone — set one via Extended Controls → Location.

@@ -107,3 +107,5 @@ Where a reason was never written down, say `*reason not recorded*` instead of in
 | [0073](0073-play-on-app-launch.md) | Opening the app can start the last station or one chosen station | playback / settings |
 | [0074](0074-full-player-skip-buttons.md) | Full player skip buttons walk the station list and hide when only one station remains | ui / playback |
 | [0075](0075-playback-urls-must-be-saved.md) | A start command plays only a URL the user already saved | playback |
+| [0076](0076-nearby-ranks-locally-by-geo-distance.md) | Nearby reads `geo_distance` and ranks the radius locally | discovery |
+| [0077](0077-radio-browser-contract-check-is-scheduled.md) | The live Radio Browser contract check runs on a schedule | CI |

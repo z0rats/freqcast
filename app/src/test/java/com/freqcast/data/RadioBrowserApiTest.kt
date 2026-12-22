@@ -191,11 +191,11 @@ class RadioBrowserApiTest {
         }
 
     @Test
-    fun `searchNearby sends geo params and reads distance in km`() =
+    fun `searchNearby sends geo params and reads geo_distance in km`() =
         runTest {
             val body =
                 """
-                [{"name":"Local FM","url":"http://example.com/local","distance":2500.0}]
+                [{"name":"Local FM","url":"http://example.com/local","geo_distance":2500.0}]
                 """.trimIndent()
             server.enqueue(MockResponse().setBody(body))
 
@@ -206,9 +206,41 @@ class RadioBrowserApiTest {
             assertTrue(request.path?.contains("geo_lat=52.5") == true)
             assertTrue(request.path?.contains("geo_long=13.4") == true)
             assertTrue(request.path?.contains("geo_distance=50000") == true)
-            assertTrue(request.path?.contains("order=distance") == true)
+            assertTrue(request.path?.contains("limit=10000") == true)
             assertEquals(1, results.size)
             assertEquals(2.5, results[0].distanceKm)
+        }
+
+    @Test
+    fun `searchNearby still reads the older distance field`() =
+        runTest {
+            server.enqueue(
+                MockResponse().setBody("""[{"name":"Local FM","url":"http://example.com/local","distance":2500.0}]"""),
+            )
+
+            val results = api.searchNearby(latitude = 52.5, longitude = 13.4, radiusMeters = 50_000)
+
+            assertEquals(2.5, results[0].distanceKm)
+        }
+
+    @Test
+    fun `searchNearby ranks by distance and keeps the nearest rows`() =
+        runTest {
+            val body =
+                """
+                [
+                  {"name":"Far FM","url":"http://example.com/far","geo_distance":8000.0},
+                  {"name":"Near FM","url":"http://example.com/near","geo_distance":1200.0},
+                  {"name":"Mid FM","url":"http://example.com/mid","geo_distance":4000.0}
+                ]
+                """.trimIndent()
+            server.enqueue(MockResponse().setBody(body))
+
+            val results = api.searchNearby(latitude = 52.5, longitude = 13.4, radiusMeters = 50_000, limit = 2)
+
+            assertEquals(listOf("Near FM", "Mid FM"), results.map { it.name })
+            assertEquals(1.2, results[0].distanceKm)
+            assertEquals(4.0, results[1].distanceKm)
         }
 
     @Test
