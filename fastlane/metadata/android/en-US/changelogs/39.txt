@@ -1,0 +1,3 @@
+🔗 Paste station websites and Freqcast can find streams through Radio Browser, including redirected sites like Jazz FM and Planet Rock.
+📍 Near me ranks by real distance in kilometres and retries once at 100 km when 50 km finds nothing.
+💾 The Save button keeps its spinner visible while saving a station selected from multiple matches.
